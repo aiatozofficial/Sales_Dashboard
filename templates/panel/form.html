@@ -1,5 +1,6 @@
 {% extends "panel/base.html" %}
 {% block title %}{{ title }}{% endblock %}
+{% block crumb %}{{ title }}{% endblock %}
 {% block content %}
 <div class="page-head"><h1>{{ title }}</h1></div>
 <div class="card"><form class="card-body" method="post">{% csrf_token %}

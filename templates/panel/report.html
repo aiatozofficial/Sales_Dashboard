@@ -1,8 +1,9 @@
 {% extends "panel/base.html" %}
 {% load humanize %}
 {% block title %}{{ definition.title }}{% endblock %}
+{% block crumb %}{{ definition.title }}{% endblock %}
 {% block content %}
-<div class="page-head"><div><a class="small" href="{% url 'panel:reports' %}"><i class="bi bi-arrow-left"></i> All reports</a><h1>{{ definition.title }}</h1><span class="muted">{{ definition.description }}</span></div></div>
+<div class="page-head"><div><h1>{{ definition.title }}</h1><span class="muted">{{ definition.description }}</span></div></div>
 {% if form.fields %}<form class="filters" hx-get="{{ request.path }}" hx-trigger="change, submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
   {% for field in form %}{% if field.name == "start" or field.name == "end" %}{% include "partials/filter.html" with custom=True %}{% else %}{% include "partials/filter.html" %}{% endif %}{% endfor %}
   {% include "partials/reset_filters.html" %}

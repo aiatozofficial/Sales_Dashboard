@@ -1,5 +1,6 @@
 {% extends "panel/base.html" %}
 {% block title %}Audit log{% endblock %}
+{% block crumb %}Audit log{% endblock %}
 {% block content %}
 <div class="page-head"><h1>Audit log</h1></div>
 <form class="filters" hx-get="{{ request.path }}" hx-trigger="input delay:300ms, submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading"><div class="wide"><label class="form-label" for="q">Search</label><input class="form-control" type="search" id="q" name="q" value="{{ q }}" placeholder="Person, action or description"></div></form>

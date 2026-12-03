@@ -1,8 +1,20 @@
 {% extends "panel/base.html" %}
-{% block title %}Performance{% endblock %}
+{% block title %}Performance analytics{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Performance</h1><div class="actions">{% include "partials/period.html" %}</div></div>
+<div class="page-head"><h1>Performance analytics</h1><div class="actions">{% include "partials/period.html" %}</div></div>
 {% include "partials/performance_metrics.html" with m=team %}
+<div class="metrics-title"><h2>Leads received</h2><span class="muted small">{{ period }}, by where they stand now</span></div>
+<div class="metrics">
+  {% include "partials/metric.html" with label="Received" value=pipeline.received %}
+  {% include "partials/metric.html" with label="Assigned" value=pipeline.assigned %}
+  {% include "partials/metric.html" with label="Unassigned" value=pipeline.unassigned %}
+  {% include "partials/metric.html" with label="New" value=pipeline.new %}
+  {% include "partials/metric.html" with label="Being followed up" value=pipeline.in_follow_up %}
+  {% include "partials/metric.html" with label="Interested" value=pipeline.interested %}
+  {% include "partials/metric.html" with label="Qualified" value=pipeline.qualified %}
+  {% include "partials/metric.html" with label="Converted" value=pipeline.converted %}
+  {% include "partials/metric.html" with label="Conversion rate" value=pipeline.conversion_rate suffix="%" %}
+</div>
 <section class="card mb-4">
   <div class="card-head"><h2>Employee comparison</h2><div class="end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'panel:report' 'performance' %}{% querystring %}"><i class="bi bi-download"></i> Download</a></div></div>
   <div class="table-responsive"><table class="table">

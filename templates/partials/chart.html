@@ -1,0 +1,10 @@
+<figure class="card chart-card {{ class }}" {% if not chart.empty %}data-chart{% endif %}>
+  <figcaption class="card-head">
+    <h2>{{ chart.title }}</h2>{% if chart.hint %}<span class="muted small">{{ chart.hint }}</span>{% endif %}
+    {% if not chart.empty %}<button type="button" class="btn btn-sm btn-link end p-0" data-table-toggle>View table</button>{% endif %}
+  </figcaption>
+  <div class="card-body">
+    {% if chart.empty %}<div class="empty"><i class="bi bi-bar-chart"></i>Nothing recorded for this period yet.</div>
+    {% else %}<div class="chart-box"><canvas role="img" aria-label="{{ chart.title }}. Use the View table button for the figures."></canvas></div><div class="chart-table" hidden></div>{{ chart|json_script }}{% endif %}
+  </div>
+</figure>

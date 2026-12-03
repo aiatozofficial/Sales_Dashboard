@@ -29,17 +29,13 @@ def _my_follow_ups(request):
 def dashboard(request):
     form = PeriodForm(request.GET)
     period = form.get_period()
-    unit = metrics.automatic_unit(period)
-    held = metrics.held_leads(request.user)
     mine = _my_follow_ups(request).select_related("lead")
+    due = mine.overdue() | mine.due_today()  # a follow-up missed earlier today is in both, but listed once
     return render(request, "workspace/dashboard.html", {
-        "form": form, "period": period, "held": held, "m": metrics.one_employee_metrics(request.user, period),
-        "overdue": mine.overdue()[:8], "today": mine.due_today()[:15], "today_count": mine.due_today().count(),
+        "form": form, "period": period, "held": metrics.held_leads(request.user), "m": metrics.one_employee_metrics(request.user, period),
+        "due": due.order_by("due_at")[:10], "due_count": due.count(), "today_count": mine.due_today().count(),
         "new_leads": _my_leads(request).filter(status="NEW")[:8],
-        "charts": [
-            charts.activity_trend(metrics.trend(period, unit, request.user), unit),
-            charts.status_chart(held["statuses"], "Your leads right now"),
-        ],
+        "recent": LeadActivity.objects.filter(performed_by=request.user).select_related("lead", "performed_by")[:6],
     })
 
 
@@ -84,6 +80,7 @@ def performance(request):
         "charts": [
             charts.activity_trend(trend, unit), charts.results_trend(trend, unit),
             charts.follow_up_chart(metrics.follow_up_completion(period, request.user)),
+            charts.status_chart(metrics.held_leads(request.user)["statuses"], "Your leads right now"),
         ],
     })
 

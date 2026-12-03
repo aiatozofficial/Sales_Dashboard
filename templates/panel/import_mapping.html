@@ -1,5 +1,6 @@
 {% extends "panel/base.html" %}
 {% block title %}Match columns{% endblock %}
+{% block crumb %}Match columns{% endblock %}
 {% block content %}
 <div class="page-head"><h1>Match columns</h1><span class="muted">{{ batch.original_filename }}, {{ batch.total_count }} rows</span></div>
 <div class="card mb-3"><form class="card-body" method="post">{% csrf_token %}

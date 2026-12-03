@@ -1,11 +1,1 @@
 {% extends "app.html" %}
-{% block body_class %}workspace{% endblock %}
-{% block nav %}{% with v=request.resolver_match.view_name %}
-<div class="brand"><i class="bi bi-bar-chart-line-fill"></i><span>My workspace<small>{{ user.full_name }}</small></span></div>
-<a class="item {% if v == 'workspace:dashboard' %}active{% endif %}" href="{% url 'workspace:dashboard' %}"><i class="bi bi-house"></i>Today</a>
-<a class="item {% if 'workspace:lead' in v %}active{% endif %}" href="{% url 'workspace:leads' %}"><i class="bi bi-person-lines-fill"></i>My leads</a>
-<a class="item {% if v == 'workspace:follow_ups' %}active{% endif %}" href="{% url 'workspace:follow_ups' %}"><i class="bi bi-calendar-check"></i>Follow-ups{% if reminders.overdue %}<span class="count" title="Overdue">{{ reminders.overdue }}</span>{% endif %}</a>
-<a class="item {% if v == 'workspace:activity' %}active{% endif %}" href="{% url 'workspace:activity' %}"><i class="bi bi-telephone"></i>My activity</a>
-<a class="item {% if v == 'workspace:performance' %}active{% endif %}" href="{% url 'workspace:performance' %}"><i class="bi bi-graph-up"></i>My performance</a>
-<a class="item {% if v == 'workspace:downloads' %}active{% endif %}" href="{% url 'workspace:downloads' %}"><i class="bi bi-download"></i>Downloads</a>
-{% endwith %}{% endblock %}

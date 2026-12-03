@@ -79,7 +79,7 @@
         scales: spec.horizontal ? { x: values, y: names } : { x: names, y: values },
         plugins: {
           legend: { display: spec.series.length > 1, align: "start", labels: { boxWidth: 10, boxHeight: 10, useBorderRadius: true, borderRadius: 2 } },
-          tooltip: { backgroundColor: "#191f2b", padding: 10, boxWidth: 10, boxHeight: 10, boxPadding: 4 },
+          tooltip: { backgroundColor: css("--ink"), padding: 10, boxWidth: 10, boxHeight: 10, boxPadding: 4 },
         },
       },
     });

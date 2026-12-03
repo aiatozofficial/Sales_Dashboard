@@ -1,20 +1,28 @@
 {% extends "base.html" %}
+{% load navigation %}
 {% block body %}
+{% navigation as nav %}
 <aside class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="sidebar" aria-label="Main navigation">
   <div class="offcanvas-body">
-    {% block nav %}{% endblock %}
+    <div class="brand"><i class="bi bi-bar-chart-line-fill"></i><span>Sales Management<small>{% if user.is_admin %}Administration{% else %}My workspace{% endif %}</small></span></div>
+    {% for item in nav.items %}
+    <a class="item {% if item.active %}active{% endif %}" {% if item.active %}aria-current="page"{% endif %} {% if item.show %}data-show="{{ item.show }}"{% endif %} href="{{ item.url }}"><i class="bi bi-{{ item.icon }}"></i>{{ item.label }}{% if item.is_follow_ups and reminders.overdue %}<span class="count" title="Overdue">{{ reminders.overdue }}<span class="visually-hidden"> overdue</span></span>{% endif %}</a>
+    {% endfor %}
   </div>
 </aside>
 <div class="main">
   <header class="topbar">
     <button class="btn btn-sm btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-label="Open navigation"><i class="bi bi-list"></i></button>
-    <span class="muted small">{% now "l, j F Y" %}</span>
+    {% if nav.section %}<nav aria-label="Breadcrumb"><ol class="breadcrumb">
+      {% if nav.section.is_page %}<li class="breadcrumb-item active" aria-current="page">{{ nav.section.label }}</li>
+      {% else %}<li class="breadcrumb-item"><a href="{{ nav.section.url }}">{{ nav.section.label }}</a></li><li class="breadcrumb-item active" aria-current="page">{% block crumb %}{% endblock %}</li>{% endif %}
+    </ol></nav>{% endif %}
     <div class="ms-auto d-flex align-items-center gap-3">
       {% include "partials/bell.html" %}
       <div class="dropdown">
-        <button class="btn btn-sm d-flex align-items-center gap-2 p-0 border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+        <button class="btn user-menu p-0 border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu for {{ user.full_name }}">
           <span class="avatar">{{ user.initials }}</span>
-          <span class="text-start d-none d-sm-block">{{ user.full_name }}<br><span class="muted small">{{ user.get_role_display }}</span></span>
+          <span class="d-none d-md-block">{{ user.full_name }}<small>{{ user.get_role_display }}</small></span>
           <i class="bi bi-chevron-down small"></i>
         </button>
         <ul class="dropdown-menu dropdown-menu-end">

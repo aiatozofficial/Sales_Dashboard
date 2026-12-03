@@ -1,7 +1,7 @@
 {% extends "panel/base.html" %}
-{% block title %}Leads{% endblock %}
+{% block title %}Lead management{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Leads</h1><div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload"></i> Import file</a><a class="btn btn-primary" href="{% url 'panel:lead_create' %}"><i class="bi bi-plus-lg"></i> Add lead</a></div></div>
+<div class="page-head"><h1>Lead management</h1><div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload"></i> Import file</a><a class="btn btn-primary" href="{% url 'panel:lead_create' %}"><i class="bi bi-plus-lg"></i> Add lead</a></div></div>
 <form class="filters" hx-get="{{ request.path }}" hx-trigger="change, input delay:300ms from:find input[type=search], submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
   {% include "partials/filter.html" with field=form.q class="wide" %}
   {% include "partials/filter.html" with field=form.status %}

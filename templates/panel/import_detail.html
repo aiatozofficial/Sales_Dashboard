@@ -1,5 +1,6 @@
 {% extends "panel/base.html" %}
 {% block title %}Import {{ batch.pk }}{% endblock %}
+{% block crumb %}Import {{ batch.pk }}{% endblock %}
 {% block content %}
 <div class="page-head"><div><h1>{% if is_preview %}Check before importing{% else %}Import {{ batch.pk }}{% endif %}</h1><span class="muted small">{{ batch.original_filename }}, uploaded by {{ batch.uploaded_by }} on {{ batch.uploaded_at|date:"d M Y, g:i A" }}</span></div>
   <div class="actions">

@@ -1,5 +1,6 @@
 {% extends "panel/base.html" %}
 {% block title %}Administrators{% endblock %}
+{% block crumb %}Administrators{% endblock %}
 {% block content %}
 <div class="page-head"><h1>Administrators</h1><div class="actions"><a class="btn btn-primary" href="{% url 'panel:administrator_create' %}"><i class="bi bi-plus-lg"></i> Add administrator</a></div></div>
 <div class="card"><div class="table-responsive"><table class="table"><thead><tr><th>Name</th><th>Role</th><th>Account</th><th>Last action</th><th></th></tr></thead><tbody>

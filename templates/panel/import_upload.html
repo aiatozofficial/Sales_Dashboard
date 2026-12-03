@@ -1,5 +1,6 @@
 {% extends "panel/base.html" %}
 {% block title %}Import leads{% endblock %}
+{% block crumb %}Import leads{% endblock %}
 {% block content %}
 <div class="page-head"><h1>Import leads</h1></div>
 <div class="row g-3"><div class="col-lg-7"><div class="card"><form class="card-body" method="post" enctype="multipart/form-data">{% csrf_token %}

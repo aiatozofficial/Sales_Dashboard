@@ -1,0 +1,3 @@
+<ul class="breakdown">
+{% for s in statuses %}<li><a href="{{ leads_url }}?status={{ s.status }}"><span>{{ s.label }}</span><progress value="{{ s.count }}" max="{{ largest|default:1 }}" aria-hidden="true"></progress><span class="num">{{ s.count }}</span></a></li>
+{% endfor %}</ul>

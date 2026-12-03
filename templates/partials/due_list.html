@@ -1,0 +1,10 @@
+{% regroup rows by is_overdue as groups %}
+{% for group in groups %}
+<div class="due-group {% if group.grouper %}late{% endif %}">{% if group.grouper %}Overdue{% else %}Later today{% endif %}</div>
+{% for f in group.list %}
+<div class="due">
+  <div class="who"><a class="fw-semibold" href="{% url 'workspace:lead_detail' f.lead_id %}">{{ f.lead.customer_name }}</a> <a class="small nowrap" href="tel:{{ f.lead.phone }}">{{ f.lead.phone }}</a>{% if f.remarks %}<div class="muted small clip" title="{{ f.remarks }}">{{ f.remarks }}</div>{% endif %}</div>
+  <div class="when">{{ f.due_at|date:"d M, g:i A" }}{% if group.grouper %}<div class="small late">{{ f.due_at|timesince }} late</div>{% endif %}</div>
+  <div class="actions"><a class="btn btn-sm btn-primary" href="{% url 'workspace:lead_detail' f.lead_id %}#log">Complete</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'workspace:lead_detail' f.lead_id %}#follow-up">Reschedule</a></div>
+</div>
+{% endfor %}{% empty %}<div class="empty"><i class="bi bi-calendar-check"></i>No follow-ups due. You're up to date.</div>{% endfor %}

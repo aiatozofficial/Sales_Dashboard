@@ -1,0 +1,12 @@
+{% extends "panel/base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Settings</h1></div>
+<section class="card"><div class="list-group list-group-flush">
+  {% if user.is_super_admin %}
+  <a class="list-group-item list-group-item-action" href="{% url 'panel:administrators' %}"><span class="fw-semibold">Administrators</span><div class="muted small">Add administrators, reset their passwords and control their access</div></a>
+  <a class="list-group-item list-group-item-action" href="{% url 'panel:audit_log' %}"><span class="fw-semibold">Audit log</span><div class="muted small">Who did what, and when</div></a>
+  {% endif %}
+  <a class="list-group-item list-group-item-action" href="{% url 'password_change' %}"><span class="fw-semibold">Change password</span><div class="muted small">For your own account, {{ user.email }}</div></a>
+</div></section>
+{% endblock %}

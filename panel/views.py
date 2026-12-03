@@ -1,4 +1,5 @@
 from django.shortcuts import render
+from django.utils import timezone
 
 from accounts.models import User
 from accounts.permissions import admin_required, super_admin_required
@@ -16,22 +17,22 @@ def dashboard(request):
     form = PeriodForm(request.GET)
     period = form.get_period()
     unit = metrics.automatic_unit(period)
-    rows = metrics.employee_metrics(period)
-    shown = [row for row in rows if row["employee"].is_active or row["active_leads"] or row["interactions"]]
-    trend = metrics.trend(period, unit)
-    follow_ups = metrics.follow_up_completion(period)
-    people = charts.employee_charts(shown)
-    active = User.objects.employees().active().count()
-    total = User.objects.employees().count()
+    statuses = metrics.status_breakdown(Lead.objects.all())
+    rows = [r for r in metrics.employee_metrics(period) if r["employee"].is_active or r["active_leads"] or r["interactions"]]
+    rows.sort(key=lambda r: (-r["converted"], -r["calls"], r["employee"].full_name))
+    employees = User.objects.employees()
     return render(request, "panel/dashboard.html", {
-        "form": form, "period": period, "pipeline": (pipeline := metrics.pipeline(period)),
-        "team": metrics.team_metrics(period), "people": {"total": total, "active": active, "inactive": total - active},
+        "form": form, "period": period,
+        # Right now
+        "people": {"total": employees.count(), "active": employees.active().count()},
+        "total_leads": sum(s["count"] for s in statuses), "active_leads": Lead.objects.open().count(),
+        "statuses": statuses, "largest": max(s["count"] for s in statuses),
         "waiting": Lead.objects.unassigned().open().count(),
-        "charts": [
-            charts.activity_trend(trend, unit), charts.results_trend(trend, unit),
-            charts.status_chart(pipeline["statuses"], "Leads received in this period, by current status"),
-            charts.follow_up_chart(follow_ups), people["allocation"], people["calls"], people["conversion"],
-        ],
+        "upcoming": FollowUp.objects.pending().filter(due_at__gte=timezone.now()).select_related("lead", "employee")[:6],
+        "recent": LeadActivity.objects.select_related("lead", "performed_by")[:6],
+        # In the period (pending and overdue in "team" are always right now)
+        "team": metrics.team_metrics(period), "leads_added": metrics.pipeline(period)["received"], "rows": rows[:8],
+        "activity_chart": charts.activity_trend(metrics.trend(period, unit), unit),
     })
 
 
@@ -65,7 +66,12 @@ def performance(request):
     people = charts.employee_charts([row for row in rows if row["employee"].is_active or row["interactions"]])
     return render(request, "panel/performance.html", {
         "form": form, "period": period, "rows": rows, "team": metrics.team_metrics(period),
-        "charts": [charts.activity_trend(trend, unit), charts.results_trend(trend, unit), people["calls"], people["conversion"]],
+        "pipeline": (pipeline := metrics.pipeline(period)),
+        "charts": [
+            charts.activity_trend(trend, unit), charts.results_trend(trend, unit),
+            charts.status_chart(pipeline["statuses"], "Leads received in this period, by current status"),
+            charts.follow_up_chart(metrics.follow_up_completion(period)), people["calls"], people["conversion"], people["allocation"],
+        ],
     })
 
 
@@ -76,3 +82,8 @@ def audit_log(request):
     if query:
         entries = entries.filter(description__icontains=query) | entries.filter(action__icontains=query) | entries.filter(actor__full_name__icontains=query)
     return render_results(request, "panel/audit_log.html", {"page": paginate(request, entries, 50), "q": query})
+
+
+@admin_required
+def settings(request):
+    return render(request, "panel/settings.html")

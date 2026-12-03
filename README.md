@@ -57,6 +57,9 @@ shared Django cache first.
 | `panel` / `workspace` | Admin pages / employee pages |
 | `tests` | `python manage.py test tests` |
 
+The menu and breadcrumbs are defined in `accounts/templatetags/navigation.py`. Colours, text sizes and spacing are the
+variables at the top of `static/css/app.css`; use those instead of new values.
+
 Rules worth keeping when extending it:
 
 - Lead lookups for users start from `Lead.objects.visible_to(user)`.
@@ -68,8 +71,9 @@ Rules worth keeping when extending it:
 - **Successful connection**: a phone call in which the customer was reached, including "asked to call back".
 - **Calls** count for the person who logged them. **Qualified** and **converted** count for the lead's owner at that
   moment, even if an administrator records the change. A conversion stops counting if the lead later leaves Converted.
-- **Conversion rate** on performance pages: of the leads assigned in the period, the share converted so far. On the
-  Overview: of the leads received in the period.
+- **Conversion rate** on performance pages: of the leads assigned in the period, the share converted so far. Under
+  "Leads received": of the leads received in the period.
+- **Overview pages**: "Right now" figures ignore the date filter; "In the period" figures follow it.
 - **Active leads / workload**: all statuses except Converted, Not Interested, Invalid and Lost.
 - **Duplicate**: same phone number (ignoring formatting and the home country code) or same email as an existing lead
   or an earlier row in the file. Set the country with `DEFAULT_COUNTRY_CODE` and `NATIONAL_NUMBER_LENGTH`.

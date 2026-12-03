@@ -1,7 +1,7 @@
 {% extends "panel/base.html" %}
-{% block title %}Imports{% endblock %}
+{% block title %}Lead import{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Imports</h1><div class="actions"><a class="btn btn-primary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload"></i> Import file</a></div></div>
+<div class="page-head"><h1>Lead import</h1><div class="actions"><a class="btn btn-primary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload"></i> Import file</a></div></div>
 <div class="card" id="results">{% partialdef results inline %}
 {% if page.paginator.count %}<div class="table-responsive"><table class="table"><thead><tr><th>File</th><th>Uploaded</th><th>Status</th><th class="num">Rows</th><th class="num">Imported</th><th class="num">Duplicates</th><th class="num">Invalid</th><th></th></tr></thead><tbody>
 {% for b in page %}<tr><td><a class="fw-semibold" href="{% url 'panel:import_detail' b.pk %}">{{ b.original_filename }}</a><div class="muted small">Import {{ b.pk }}</div></td><td class="nowrap">{{ b.uploaded_at|date:"d M Y, g:i A" }}<div class="muted small">{{ b.uploaded_by }}</div></td><td><span class="status status-{{ b.status|lower }}">{{ b.get_status_display }}</span></td><td class="num">{{ b.total_count }}</td><td class="num">{{ b.imported_count }}</td><td class="num">{{ b.duplicate_count }}</td><td class="num">{{ b.invalid_count }}</td><td class="text-end">{% if b.duplicate_count or b.invalid_count %}<a class="small nowrap" href="{% url 'panel:import_errors' b.pk %}">Error report</a>{% endif %}</td></tr>{% endfor %}

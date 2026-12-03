@@ -155,6 +155,12 @@ def held_leads(user):
     }
 
 
+def status_breakdown(leads):
+    """How many of these leads are in each status right now, including empty statuses."""
+    counts = dict(leads.order_by().values_list("status").annotate(Count("pk")))
+    return [{"status": s.value, "label": s.label, "count": counts.get(s.value, 0)} for s in LeadStatus]
+
+
 # --- Trends ---------------------------------------------------------------
 
 TRUNCATE = {"day": TruncDate, "week": TruncWeek, "month": TruncMonth}

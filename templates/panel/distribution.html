@@ -1,7 +1,7 @@
 {% extends "panel/base.html" %}
-{% block title %}Distribution{% endblock %}
+{% block title %}Lead distribution{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Distribute leads</h1><span class="muted">{{ waiting }} open lead{{ waiting|pluralize }} without an owner</span></div>
+<div class="page-head"><h1>Lead distribution</h1><span class="muted">{{ waiting }} open lead{{ waiting|pluralize }} without an owner</span></div>
 {% if shares %}
 <section class="card mb-4">
   <div class="card-head"><h2>Preview: {{ total }} lead{{ total|pluralize }}</h2><span class="muted small">Nothing has been assigned yet</span></div>

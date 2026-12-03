@@ -75,6 +75,21 @@
     document.querySelectorAll(`${button.dataset.target} input[type=checkbox]`).forEach((box) => { box.checked = button.dataset.check === "all"; });
   });
 
+  // The employee menu has two entries for the follow-ups page. Keep the highlight right when its tabs change.
+  function syncFollowUpMenu() {
+    const items = document.querySelectorAll(".sidebar [data-show].item");
+    if (![...items].some((item) => item.pathname === location.pathname)) return;
+    const tab = new URLSearchParams(location.search).get("show");
+    items.forEach((item) => {
+      const active = item.dataset.show === (tab === "overdue" ? "today" : tab);
+      item.classList.toggle("active", active);
+      if (active) item.setAttribute("aria-current", "page");
+      else item.removeAttribute("aria-current");
+    });
+  }
+  document.addEventListener("htmx:pushedIntoHistory", syncFollowUpMenu);
+  document.addEventListener("htmx:historyRestore", syncFollowUpMenu);
+
   // Activity form: offer only the outcomes that fit the chosen type.
   const source = document.getElementById("outcomes-by-type");
   if (source) {

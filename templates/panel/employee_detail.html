@@ -1,5 +1,6 @@
 {% extends "panel/base.html" %}
 {% block title %}{{ person }}{% endblock %}
+{% block crumb %}{{ person }}{% endblock %}
 {% block content %}
 {% url 'panel:leads' as leads_url %}
 <div class="page-head">
