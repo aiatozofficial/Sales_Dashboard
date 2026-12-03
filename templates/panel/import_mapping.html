@@ -1,0 +1,11 @@
+{% extends "panel/base.html" %}
+{% block title %}Match columns{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Match columns</h1><span class="muted">{{ batch.original_filename }}, {{ batch.total_count }} rows</span></div>
+<div class="card mb-3"><form class="card-body" method="post">{% csrf_token %}
+  <p class="muted">Choose which column of your file holds each detail. Familiar names are already matched.</p>
+  <div class="row">{% for field in form %}{% include "partials/field.html" with class="col-md-4 mb-3" %}{% endfor %}</div>
+  <button class="btn btn-primary">Check the data</button>
+</form></div>
+<div class="card"><div class="card-head"><h2>First rows of the file</h2></div><div class="table-responsive"><table class="table"><thead><tr><th>Row</th>{% for h in batch.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>{% for row in sample %}<tr><td class="muted">{{ row.row_number }}</td>{% for value in row.raw %}<td>{{ value|truncatechars:60 }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

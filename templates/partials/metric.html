@@ -1,0 +1,3 @@
+{% load humanize %}{% if url %}<a class="metric {% if alert and value %}alert-tile{% endif %}" href="{{ url }}">{% else %}<div class="metric {% if alert and value %}alert-tile{% endif %}">{% endif %}
+  <div class="label">{{ label }}</div><div class="value">{{ value|intcomma }}{{ suffix }}</div>{% if note %}<div class="note">{{ note }}</div>{% endif %}
+{% if url %}</a>{% else %}</div>{% endif %}

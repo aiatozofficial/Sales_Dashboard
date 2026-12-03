@@ -1,0 +1,14 @@
+{% extends "panel/base.html" %}
+{% block title %}Employees{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Employees</h1><div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:report' 'employees' %}"><i class="bi bi-download"></i> Download</a><a class="btn btn-primary" href="{% url 'panel:employee_create' %}"><i class="bi bi-plus-lg"></i> Add employee</a></div></div>
+<form class="filters" hx-get="{{ request.path }}" hx-trigger="change, input delay:300ms from:find input[type=search], submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
+  <div class="wide"><label class="form-label" for="q">Search</label><input class="form-control" type="search" id="q" name="q" value="{{ q }}" placeholder="Name, email, phone or employee ID"></div>
+  <div><label class="form-label" for="status">Account</label><select class="form-select" id="status" name="status"><option value="">All</option><option value="active" {% if status == "active" %}selected{% endif %}>Active</option><option value="inactive" {% if status == "inactive" %}selected{% endif %}>Inactive</option></select></div>
+</form>
+<div class="card" id="results">{% partialdef results inline %}
+{% if page.paginator.count %}<div class="table-responsive"><table class="table"><thead><tr><th>Employee</th><th>Contact</th><th>Designation</th><th>Joined</th><th>Account</th><th class="num">Open leads</th></tr></thead><tbody>
+{% for e in page %}<tr><td><a class="fw-semibold" href="{% url 'panel:employee_detail' e.pk %}">{{ e.full_name }}</a><div class="muted small">{{ e.profile.employee_id }}</div></td><td>{{ e.email }}<div class="muted small">{{ e.profile.phone }}</div></td><td>{{ e.profile.designation }}</td><td class="nowrap">{{ e.profile.joining_date|date:"d M Y" }}</td><td><span class="status {% if e.is_active %}status-active{% endif %}">{% if e.is_active %}Active{% else %}Inactive{% endif %}</span></td><td class="num">{{ e.open_leads }}</td></tr>{% endfor %}
+</tbody></table></div>{% include "partials/pager.html" %}{% else %}<div class="empty"><i class="bi bi-people"></i>No employees found.</div>{% endif %}
+{% endpartialdef %}</div>
+{% endblock %}

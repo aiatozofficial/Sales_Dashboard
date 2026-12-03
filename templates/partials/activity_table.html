@@ -1,0 +1,15 @@
+{% if rows %}
+<div class="table-responsive"><table class="table">
+  <thead><tr><th>When</th>{% if show_employee %}<th>Employee</th>{% endif %}<th>Lead</th><th>Interaction</th><th>Status change</th><th>Remarks</th></tr></thead>
+  <tbody>
+  {% for a in rows %}<tr>
+    <td class="nowrap">{{ a.interaction_at|date:"d M, g:i A" }}<div class="muted small">Recorded {{ a.recorded_at|date:"d M, g:i A" }}</div></td>
+    {% if show_employee %}<td>{{ a.performed_by }}</td>{% endif %}
+    <td>{% if user.is_admin %}<a href="{% url 'panel:lead_detail' a.lead_id %}">{{ a.lead.customer_name }}</a>{% elif a.lead.assigned_to_id == user.pk %}<a href="{% url 'workspace:lead_detail' a.lead_id %}">{{ a.lead.customer_name }}</a>{% else %}{{ a.lead.customer_name }}<div class="muted small">No longer assigned to you</div>{% endif %}</td>
+    <td>{{ a.get_activity_type_display }}<div class="muted small">{{ a.get_outcome_display }}</div></td>
+    <td class="nowrap">{% if a.new_status %}{{ a.get_previous_status_display }} <i class="bi bi-arrow-right" aria-label="to"></i> {{ a.get_new_status_display }}{% else %}<span class="muted">No change</span>{% endif %}</td>
+    <td class="remarks prewrap small">{{ a.remarks|truncatechars:220 }}</td>
+  </tr>{% endfor %}
+  </tbody>
+</table></div>
+{% else %}<div class="empty"><i class="bi bi-telephone"></i>{{ empty|default:"No activity matches these filters." }}</div>{% endif %}

@@ -1,0 +1,47 @@
+{% extends "panel/base.html" %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+{% url 'panel:leads' as leads_url %}{% url 'panel:follow_ups' as follow_url %}{% url 'panel:employees' as people_url %}
+<div class="page-head"><h1>Overview</h1><div class="actions">{% include "partials/period.html" %}</div></div>
+{% if waiting %}<div class="notice"><i class="bi bi-inbox"></i><div><strong>{{ waiting }} lead{{ waiting|pluralize }} waiting for an owner</strong></div><a class="btn btn-sm btn-primary end" href="{% url 'panel:distribution' %}">Distribute</a></div>{% endif %}
+
+<div class="metrics-title"><h2>Leads received</h2><span class="muted small">{{ period }}, by where they stand now</span></div>
+<div class="metrics">
+  {% include "partials/metric.html" with label="Received" value=pipeline.received %}
+  {% include "partials/metric.html" with label="Assigned" value=pipeline.assigned %}
+  {% include "partials/metric.html" with label="Unassigned" value=pipeline.unassigned %}
+  {% include "partials/metric.html" with label="New" value=pipeline.new %}
+  {% include "partials/metric.html" with label="Being followed up" value=pipeline.in_follow_up %}
+  {% include "partials/metric.html" with label="Interested" value=pipeline.interested %}
+  {% include "partials/metric.html" with label="Qualified" value=pipeline.qualified %}
+  {% include "partials/metric.html" with label="Converted" value=pipeline.converted %}
+  {% include "partials/metric.html" with label="Conversion rate" value=pipeline.conversion_rate suffix="%" %}
+</div>
+<div class="row g-3">
+  <div class="col-lg-5">
+    <div class="metrics-title"><h2>Calls</h2><span class="muted small">{{ period }}</span></div>
+    <div class="metrics">
+      {% include "partials/metric.html" with label="Attempted" value=team.calls %}
+      {% include "partials/metric.html" with label="Connected" value=team.connections %}
+      {% include "partials/metric.html" with label="Connection rate" value=team.connect_rate suffix="%" %}
+    </div>
+  </div>
+  <div class="col-lg-3">
+    <div class="metrics-title"><h2>Follow-ups</h2><span class="muted small">Right now</span></div>
+    <div class="metrics">
+      {% include "partials/metric.html" with label="Pending" value=team.pending url=follow_url %}
+      {% include "partials/metric.html" with label="Overdue" value=team.overdue alert=True url=follow_url|add:"?show=overdue" %}
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="metrics-title"><h2>Employees</h2><span class="muted small">Right now</span></div>
+    <div class="metrics">
+      {% include "partials/metric.html" with label="Total" value=people.total url=people_url %}
+      {% include "partials/metric.html" with label="Active" value=people.active url=people_url|add:"?status=active" %}
+      {% include "partials/metric.html" with label="Inactive" value=people.inactive url=people_url|add:"?status=inactive" %}
+    </div>
+  </div>
+</div>
+{% include "partials/charts.html" %}
+{% endblock %}
+{% block scripts %}{% include "partials/chart_scripts.html" %}{% endblock %}

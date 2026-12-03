@@ -1,0 +1,25 @@
+{% extends "panel/base.html" %}
+{% block title %}Import {{ batch.pk }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>{% if is_preview %}Check before importing{% else %}Import {{ batch.pk }}{% endif %}</h1><span class="muted small">{{ batch.original_filename }}, uploaded by {{ batch.uploaded_by }} on {{ batch.uploaded_at|date:"d M Y, g:i A" }}</span></div>
+  <div class="actions">
+  {% if batch.duplicate_count or batch.invalid_count %}<a class="btn btn-outline-secondary" href="{% url 'panel:import_errors' batch.pk %}"><i class="bi bi-download"></i> Error report</a>{% endif %}
+  {% if is_preview %}
+    <a class="btn btn-outline-secondary" href="{% url 'panel:import_mapping' batch.pk %}">Change columns</a>
+    <form method="post" action="{% url 'panel:import_cancel' batch.pk %}" data-confirm="Cancel this import?">{% csrf_token %}<button class="btn btn-outline-secondary">Cancel import</button></form>
+    {% if valid %}<form method="post" action="{% url 'panel:import_confirm' batch.pk %}">{% csrf_token %}<button class="btn btn-primary">Import {{ valid }} lead{{ valid|pluralize }}</button></form>{% endif %}
+  {% elif batch.status == "COMPLETED" %}<a class="btn btn-primary" href="{% url 'panel:distribution' %}?batch={{ batch.pk }}">Distribute these leads</a>{% endif %}
+  </div></div>
+<div class="metrics">
+  {% include "partials/metric.html" with label="Status" value=batch.get_status_display %}
+  {% include "partials/metric.html" with label="Rows in file" value=batch.total_count %}
+  {% if is_preview %}{% include "partials/metric.html" with label="Ready to import" value=valid %}{% else %}{% include "partials/metric.html" with label="Imported" value=batch.imported_count %}{% endif %}
+  {% include "partials/metric.html" with label="Duplicates" value=batch.duplicate_count note="Skipped" %}
+  {% include "partials/metric.html" with label="Invalid" value=batch.invalid_count note="Skipped" %}
+</div>
+<div class="card" id="results">{% partialdef results inline %}{% include "partials/tabs.html" %}
+{% if page.paginator.count %}<div class="table-responsive"><table class="table"><thead><tr><th>Row</th>{% if show == "DUPLICATE" or show == "INVALID" %}<th>Problem</th>{% endif %}<th>Customer</th><th>Phone</th><th>Email</th><th>Company</th><th>Source</th><th>City</th><th>Product</th><th>Priority</th></tr></thead><tbody>
+{% for row in page %}{% with c=row.cleaned %}<tr><td class="muted">{{ row.row_number }}</td>{% if show == "DUPLICATE" or show == "INVALID" %}<td class="late small">{% if row.lead_id %}<a href="{% url 'panel:lead_detail' row.lead_id %}">{{ row.reason }}</a>{% else %}{{ row.reason }}{% endif %}</td>{% endif %}<td>{% if show == "IMPORTED" and row.lead_id %}<a href="{% url 'panel:lead_detail' row.lead_id %}">{{ c.customer_name }}</a>{% else %}{{ c.customer_name }}{% endif %}</td><td class="nowrap">{{ c.phone }}</td><td>{{ c.email }}</td><td>{{ c.company_name }}</td><td>{{ c.source }}</td><td>{{ c.city }}</td><td>{{ c.product }}</td><td>{{ c.priority|default:""|title }}</td></tr>{% endwith %}{% endfor %}
+</tbody></table></div>{% include "partials/pager.html" %}{% else %}<div class="empty"><i class="bi bi-check2-circle"></i>No rows here.</div>{% endif %}
+{% endpartialdef %}</div>
+{% endblock %}

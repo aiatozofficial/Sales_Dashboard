@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Sign in{% endblock %}
+{% block body %}
+<main class="auth"><div class="card"><div class="card-body p-4">
+  <h1 class="mb-1">Sales Management</h1>
+  <p class="muted">Sign in with your company account.</p>
+  {% if locked %}<div class="alert alert-warning" role="alert">Too many failed attempts. Try again in 15 minutes.</div>{% endif %}
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="next" value="{{ next }}">
+    {% include "partials/form_errors.html" %}
+    {% include "partials/field.html" with field=form.username %}
+    {% include "partials/field.html" with field=form.password %}
+    <button class="btn btn-primary w-100">Sign in</button>
+  </form>
+  <p class="muted small mt-3 mb-0">Forgot your password? Ask an administrator to reset it.</p>
+</div></div></main>
+{% endblock %}

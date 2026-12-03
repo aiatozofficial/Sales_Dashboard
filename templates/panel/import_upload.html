@@ -1,0 +1,15 @@
+{% extends "panel/base.html" %}
+{% block title %}Import leads{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Import leads</h1></div>
+<div class="row g-3"><div class="col-lg-7"><div class="card"><form class="card-body" method="post" enctype="multipart/form-data">{% csrf_token %}
+  {% include "partials/field.html" with field=form.file %}
+  {% include "partials/field.html" with field=form.default_source %}
+  <button class="btn btn-primary">Continue</button> <a class="btn btn-link" href="{% url 'panel:imports' %}">Cancel</a>
+</form></div></div>
+<div class="col-lg-5"><div class="card"><div class="card-head"><h2>What the file needs</h2></div><div class="card-body">
+  <p>An .xlsx or .csv file with column names in the first row, up to 10 MB and 20,000 rows. For Excel files, the first sheet is used.</p>
+  <p class="mb-1">Recognised columns:</p><ul class="mb-3">{% for label, required, aliases in fields %}<li>{{ label }}{% if required %} <strong>(required)</strong>{% endif %}</li>{% endfor %}</ul>
+  <p class="mb-0 muted">You can match differently named columns in the next step. Nothing is added until you confirm the preview.</p>
+</div></div></div></div>
+{% endblock %}

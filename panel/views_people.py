@@ -1,0 +1,149 @@
+from django.contrib import messages
+from django.core.exceptions import PermissionDenied
+from django.db.models import Count, Max, Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST
+
+from accounts.forms import AdminAccountForm, EmployeeForm
+from accounts.models import User
+from accounts.permissions import admin_required, super_admin_required
+from accounts.services import create_account, reset_password, set_active, update_account
+from activities.models import LeadActivity
+from config.web import paginate, render_results
+from leads.models import CLOSED_STATUSES, Lead
+from leads.services import unassign_leads
+from reports import charts, metrics
+from reports.periods import PeriodForm
+
+
+@admin_required
+def employees(request):
+    people = User.objects.employees().select_related("profile")
+    query, status = request.GET.get("q", "").strip(), request.GET.get("status", "")
+    if query:
+        people = people.filter(
+            Q(full_name__icontains=query) | Q(email__icontains=query) | Q(profile__employee_id__icontains=query) | Q(profile__phone__icontains=query)
+        )
+    if status in ("active", "inactive"):
+        people = people.filter(is_active=status == "active")
+    people = people.annotate(
+        open_leads=Count("leads", filter=~Q(leads__status__in=CLOSED_STATUSES)),
+    )
+    return render_results(request, "panel/employees.html", {"page": paginate(request, people), "q": query, "status": status})
+
+
+def _credentials(request, user, password):
+    """Show a temporary password once. It is never stored in readable form."""
+    return render(request, "panel/credentials.html", {"account": user, "password": password})
+
+
+@admin_required
+@never_cache
+def employee_create(request):
+    form = EmployeeForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        return _credentials(request, *create_account(form, role=User.Role.EMPLOYEE, actor=request.user, request=request))
+    return render(request, "panel/form.html", {
+        "form": form, "title": "Add employee", "back": "panel:employees", "submit": "Create account",
+        "note": "A temporary password is shown once the account is created. The employee chooses their own at first sign-in.",
+    })
+
+
+@admin_required
+def employee_edit(request, pk):
+    user = get_object_or_404(User.objects.employees(), pk=pk)
+    form = EmployeeForm(request.POST or None, instance=user)
+    if request.method == "POST" and form.is_valid():
+        update_account(form, actor=request.user, request=request)
+        messages.success(request, "Employee details saved.")
+        return redirect("panel:employee_detail", pk=pk)
+    return render(request, "panel/form.html", {"form": form, "title": "Edit employee", "back": "panel:employees", "submit": "Save changes"})
+
+
+@admin_required
+def employee_detail(request, pk):
+    user = get_object_or_404(User.objects.employees().select_related("profile"), pk=pk)
+    form = PeriodForm(request.GET)
+    period = form.get_period()
+    unit = metrics.automatic_unit(period)
+    held = metrics.held_leads(user)
+    trend = metrics.trend(period, unit, user)
+    return render(request, "panel/employee_detail.html", {
+        "person": user, "form": form, "period": period, "held": held, "m": metrics.one_employee_metrics(user, period),
+        "charts": [
+            charts.activity_trend(trend, unit), charts.results_trend(trend, unit),
+            charts.status_chart(held["statuses"], "Leads held now"),
+            charts.follow_up_chart(metrics.follow_up_completion(period, user)),
+        ],
+        "recent": LeadActivity.objects.filter(performed_by=user).select_related("lead", "performed_by")[:10],
+        "leads": Lead.objects.filter(assigned_to=user).open().with_next_follow_up()[:10],
+    })
+
+
+@admin_required
+@require_POST
+def employee_release(request, pk):
+    user = get_object_or_404(User.objects.employees(), pk=pk)
+    ids = list(Lead.objects.filter(assigned_to=user).open().values_list("pk", flat=True))
+    moved = unassign_leads(ids, actor=request.user, request=request)
+    messages.success(request, f"{moved} open lead(s) returned to the unassigned pool.")
+    return redirect("panel:employee_detail", pk=pk)
+
+
+@super_admin_required
+def administrators(request):
+    people = User.objects.admins().annotate(last_action=Max("audit_entries__created_at"))
+    return render(request, "panel/administrators.html", {"people": people})
+
+
+@super_admin_required
+@never_cache
+def administrator_create(request):
+    form = AdminAccountForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        return _credentials(request, *create_account(form, role=form.cleaned_data["role"], actor=request.user, request=request))
+    return render(request, "panel/form.html", {"form": form, "title": "Add administrator", "back": "panel:administrators", "submit": "Create account"})
+
+
+@super_admin_required
+def administrator_edit(request, pk):
+    user = get_object_or_404(User.objects.admins(), pk=pk)
+    form = AdminAccountForm(request.POST or None, instance=user)
+    if user == request.user:
+        form.fields["role"].disabled = True  # nobody can lock the last Super Admin out by accident
+    if request.method == "POST" and form.is_valid():
+        update_account(form, actor=request.user, request=request)
+        messages.success(request, "Administrator details saved.")
+        return redirect("panel:administrators")
+    return render(request, "panel/form.html", {"form": form, "title": "Edit administrator", "back": "panel:administrators", "submit": "Save changes"})
+
+
+def _manageable_account(request, pk):
+    """Admins manage employees. Only a Super Admin manages other administrators. Nobody manages themselves here."""
+    user = get_object_or_404(User, pk=pk)
+    if user == request.user or not (user.is_employee or request.user.is_super_admin):
+        raise PermissionDenied
+    return user
+
+
+def _back_to(user):
+    return redirect("panel:employee_detail", pk=user.pk) if user.is_employee else redirect("panel:administrators")
+
+
+@admin_required
+@require_POST
+def account_status(request, pk):
+    user = _manageable_account(request, pk)
+    active = request.POST.get("active") == "1"
+    set_active(user, active, actor=request.user, request=request)
+    messages.success(request, f"{user} is now {'active' if active else 'inactive and signed out'}.")
+    return _back_to(user)
+
+
+@admin_required
+@require_POST
+@never_cache
+def account_reset(request, pk):
+    user = _manageable_account(request, pk)
+    return _credentials(request, user, reset_password(user, actor=request.user, request=request))

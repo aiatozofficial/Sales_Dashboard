@@ -1,0 +1,38 @@
+{% extends "panel/base.html" %}
+{% block title %}{{ person }}{% endblock %}
+{% block content %}
+{% url 'panel:leads' as leads_url %}
+<div class="page-head">
+  <span class="avatar">{{ person.initials }}</span>
+  <div><h1>{{ person }}</h1><span class="muted small">{{ person.profile.employee_id }}{% if person.profile.designation %}, {{ person.profile.designation }}{% endif %}</span></div>
+  <span class="status {% if person.is_active %}status-active{% endif %}">{% if person.is_active %}Active{% else %}Inactive{% endif %}</span>
+  <div class="actions">
+    <a class="btn btn-outline-secondary" href="{% url 'panel:employee_edit' person.pk %}">Edit</a>
+    <form method="post" action="{% url 'panel:account_reset' person.pk %}" data-confirm="Reset the password of {{ person }}? They will be signed out and need the new temporary password.">{% csrf_token %}<button class="btn btn-outline-secondary">Reset password</button></form>
+    <form method="post" action="{% url 'panel:account_status' person.pk %}" {% if person.is_active %}data-confirm="Deactivate {{ person }}? They will be signed out immediately. Their history is kept."{% endif %}>{% csrf_token %}<input type="hidden" name="active" value="{% if person.is_active %}0{% else %}1{% endif %}"><button class="btn {% if person.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">{% if person.is_active %}Deactivate{% else %}Activate{% endif %}</button></form>
+  </div>
+</div>
+{% if not person.is_active and m.active_leads %}
+<div class="notice late-notice"><div><strong>{{ m.active_leads }} open lead{{ m.active_leads|pluralize }} still belong to this inactive account.</strong><div class="small muted">Reassign them from the lead list, or return them to the unassigned pool. Their pending follow-ups are then cancelled.</div></div>
+  <div class="end d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="{{ leads_url }}?employee={{ person.pk }}&amp;status=OPEN">Show leads</a><form method="post" action="{% url 'panel:employee_release' person.pk %}" data-confirm="Return all open leads of {{ person }} to the unassigned pool?">{% csrf_token %}<button class="btn btn-sm btn-primary">Return to pool</button></form></div></div>
+{% endif %}
+<section class="card mb-4"><div class="card-body"><dl class="facts">
+  <div><dt>Email</dt><dd>{{ person.email }}</dd></div><div><dt>Phone</dt><dd>{{ person.profile.phone|default:"–" }}</dd></div>
+  <div><dt>Joined</dt><dd>{{ person.profile.joining_date|date:"d M Y"|default:"–" }}</dd></div><div><dt>Last sign-in</dt><dd>{{ person.last_login|date:"d M Y, g:i A"|default:"Never" }}</dd></div>
+</dl></div></section>
+<div class="page-head"><h2>Performance</h2><div class="actions">{% include "partials/period.html" %}</div></div>
+{% include "partials/performance_metrics.html" %}
+<div class="metrics-title"><h2>Right now</h2></div>
+<div class="metrics">
+  {% include "partials/metric.html" with label="Leads held" value=held.total %}
+  {% include "partials/metric.html" with label="Active leads" value=m.active_leads %}
+  {% include "partials/metric.html" with label="New" value=held.by_status.NEW %}
+  {% include "partials/metric.html" with label="Interested" value=held.by_status.INTERESTED %}
+  {% include "partials/metric.html" with label="Pending follow-ups" value=m.pending %}
+  {% include "partials/metric.html" with label="Overdue follow-ups" value=m.overdue alert=True %}
+</div>
+{% include "partials/charts.html" %}
+<section class="card mb-4"><div class="card-head"><h2>Open leads</h2><a class="end small" href="{{ leads_url }}?employee={{ person.pk }}">All leads of {{ person }}</a></div>{% include "partials/lead_table.html" with rows=leads empty="No open leads." %}</section>
+<section class="card"><div class="card-head"><h2>Recent activity</h2><a class="end small" href="{% url 'panel:activity' %}?employee={{ person.pk }}&amp;period=all">Full activity history</a></div>{% include "partials/activity_table.html" with rows=recent empty="No activity logged yet." %}</section>
+{% endblock %}
+{% block scripts %}{% include "partials/chart_scripts.html" %}{% endblock %}

@@ -1,0 +1,19 @@
+{% if rows %}
+<div class="table-responsive"><table class="table">
+  <thead><tr><th>Due</th><th>Lead</th>{% if user.is_admin %}<th>Employee</th>{% endif %}{% if not compact %}<th class="d-none d-md-table-cell">Lead status</th>{% endif %}<th class="d-none d-md-table-cell">Remarks</th><th></th></tr></thead>
+  <tbody>
+  {% for f in rows %}<tr>
+    <td class="nowrap {% if f.is_overdue %}late{% endif %}">{{ f.due_at|date:"d M, g:i A" }}{% if f.is_overdue %}<div class="small"><i class="bi bi-exclamation-circle"></i> Overdue by {{ f.due_at|timesince }}</div>{% elif f.closed_at %}<div class="muted small">Completed {{ f.closed_at|date:"d M, g:i A" }}</div>{% endif %}</td>
+    <td><a class="fw-semibold" href="{% if user.is_admin %}{% url 'panel:lead_detail' f.lead_id %}{% else %}{% url 'workspace:lead_detail' f.lead_id %}{% endif %}">{{ f.lead.customer_name }}</a><div class="muted small">{{ f.lead.phone }}</div></td>
+    {% if user.is_admin %}<td>{{ f.employee }}</td>{% endif %}
+    {% if not compact %}<td class="d-none d-md-table-cell">{% include "partials/status.html" with lead=f.lead %}</td>{% endif %}
+    <td class="remarks prewrap small d-none d-md-table-cell">{{ f.closing_remarks|default:f.remarks|truncatechars:200 }}</td>
+    <td class="text-end nowrap">
+      {% if user.is_admin %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'panel:lead_detail' f.lead_id %}">Open</a>
+      {% elif f.status == "PENDING" %}<a class="btn btn-sm btn-primary" href="{% url 'workspace:lead_detail' f.lead_id %}#log">Complete</a> <a class="btn btn-sm btn-outline-secondary" href="{% url 'workspace:lead_detail' f.lead_id %}#follow-up">Reschedule</a>
+      {% else %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'workspace:lead_detail' f.lead_id %}">Open</a>{% endif %}
+    </td>
+  </tr>{% endfor %}
+  </tbody>
+</table></div>
+{% else %}<div class="empty"><i class="bi bi-calendar-check"></i>{{ empty|default:"No follow-ups here." }}</div>{% endif %}

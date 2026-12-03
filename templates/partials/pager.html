@@ -1,0 +1,13 @@
+{% load humanize %}
+{% if page.paginator.count %}
+<nav class="pager" aria-label="Pages">
+  <span class="muted small">{{ page.start_index|intcomma }}–{{ page.end_index|intcomma }} of {{ page.paginator.count|intcomma }}</span>
+  {% if page.paginator.num_pages > 1 %}
+  <span class="links" hx-boost="false">
+    {% if page.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="{{ request.path }}{% querystring page=page.previous_page_number %}" hx-get="{{ request.path }}{% querystring page=page.previous_page_number %}" hx-target="#results" hx-push-url="true" hx-indicator="#loading">Previous</a>{% endif %}
+    <span class="align-self-center small px-1">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+    {% if page.has_next %}<a class="btn btn-sm btn-outline-secondary" href="{{ request.path }}{% querystring page=page.next_page_number %}" hx-get="{{ request.path }}{% querystring page=page.next_page_number %}" hx-target="#results" hx-push-url="true" hx-indicator="#loading">Next</a>{% endif %}
+  </span>
+  {% endif %}
+</nav>
+{% endif %}

@@ -1,0 +1,13 @@
+{% extends "panel/base.html" %}
+{% block title %}{{ lead.customer_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ lead.customer_name }}</h1>{% include "partials/status.html" %}<div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:lead_edit' lead.pk %}">Edit details</a></div></div>
+<div class="notice"><form class="d-flex flex-wrap gap-2 align-items-center w-100" method="post" action="{% url 'panel:lead_assign' %}">{% csrf_token %}
+  <span>{% if lead.assigned_to %}Assigned to <strong>{{ lead.assigned_to }}</strong>{% else %}<strong>Unassigned</strong>{% endif %}</span>
+  <input type="hidden" name="leads" value="{{ lead.pk }}"><input type="hidden" name="next" value="{{ lead.pk }}">
+  <span class="ms-auto"></span><div>{{ assign_form.employee }}</div><div>{{ assign_form.note }}</div>
+  <button class="btn btn-sm btn-primary" name="action" value="assign">{% if lead.assigned_to %}Reassign{% else %}Assign{% endif %}</button>
+  {% if lead.assigned_to %}<button class="btn btn-sm btn-outline-secondary" name="action" value="unassign" data-confirm="Return this lead to the unassigned pool? A pending follow-up will be cancelled.">Unassign</button>{% endif %}
+</form></div>
+{% include "partials/lead_body.html" %}
+{% endblock %}

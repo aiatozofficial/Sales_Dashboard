@@ -1,0 +1,6 @@
+{% extends "panel/base.html" %}
+{% block title %}Reports & downloads{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Reports &amp; downloads</h1></div>
+<div class="row g-3">{% for name, reports in groups %}<div class="col-md-6 col-xxl-4"><section class="card h-100"><div class="card-head"><h2>{{ name }}</h2></div><div class="list-group list-group-flush">{% for r in reports %}<a class="list-group-item list-group-item-action" href="{% url 'panel:report' r.key %}"><span class="fw-semibold">{{ r.title }}</span><div class="muted small">{{ r.description }}</div></a>{% endfor %}</div></section></div>{% endfor %}</div>
+{% endblock %}

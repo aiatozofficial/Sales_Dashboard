@@ -1,0 +1,3 @@
+<div class="tabs" role="navigation">
+  {% for tab in tabs %}<a class="{% if tab.key == show %}active{% endif %}" {% if tab.key == show %}aria-current="page"{% endif %} href="{{ request.path }}{% querystring show=tab.key page=None %}" hx-get="{{ request.path }}{% querystring show=tab.key page=None %}" hx-target="#results" hx-push-url="true" hx-indicator="#loading">{{ tab.label }}<span class="n">{{ tab.count }}</span></a>{% endfor %}
+</div>

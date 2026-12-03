@@ -1,0 +1,5 @@
+{% if user.is_admin %}{% url 'panel:follow_ups' as target %}{% else %}{% url 'workspace:follow_ups' as target %}{% endif %}
+<a class="bell" id="bell" href="{{ target }}?show={% if reminders.overdue %}overdue{% else %}today{% endif %}"
+   title="{{ reminders.overdue|default:0 }} overdue, {{ reminders.later_today|default:0 }} later today"
+   aria-label="Follow-up reminders: {{ reminders.overdue|default:0 }} overdue, {{ reminders.later_today|default:0 }} later today"
+   hx-get="{% url 'reminders' %}" hx-trigger="every 120s" hx-swap="outerHTML"><i class="bi bi-bell"></i>{% if reminders.total %}<span class="count">{{ reminders.total }}</span>{% endif %}</a>

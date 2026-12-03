@@ -1,0 +1,6 @@
+{% extends "workspace/base.html" %}
+{% block title %}{{ lead.customer_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{{ lead.customer_name }}</h1>{% include "partials/status.html" %}<div class="actions"><a class="btn btn-primary" href="tel:{{ lead.phone }}"><i class="bi bi-telephone"></i> Call {{ lead.phone }}</a></div></div>
+{% include "partials/lead_body.html" %}
+{% endblock %}

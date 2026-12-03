@@ -1,0 +1,13 @@
+{% if rows %}
+<div class="table-responsive"><table class="table">
+  <thead><tr><th>Lead</th><th>Contact</th><th>Interest</th><th>Priority</th><th>Status</th><th>Next follow-up</th></tr></thead>
+  <tbody>{% for lead in rows %}<tr>
+    <td>{% if user.is_admin %}<a class="fw-semibold" href="{% url 'panel:lead_detail' lead.pk %}">{{ lead.customer_name }}</a>{% else %}<a class="fw-semibold" href="{% url 'workspace:lead_detail' lead.pk %}">{{ lead.customer_name }}</a>{% endif %}<div class="muted small">{{ lead.code }}{% if lead.company_name %}, {{ lead.company_name }}{% endif %}</div></td>
+    <td class="nowrap"><a href="tel:{{ lead.phone }}">{{ lead.phone }}</a><div class="muted small">{{ lead.city }}</div></td>
+    <td>{{ lead.product|default:"–" }}</td>
+    <td><span class="status status-{{ lead.priority|lower }}">{{ lead.get_priority_display }}</span></td>
+    <td>{% include "partials/status.html" %}</td>
+    <td class="nowrap">{% include "partials/next_follow_up.html" %}</td>
+  </tr>{% endfor %}</tbody>
+</table></div>
+{% else %}<div class="empty"><i class="bi bi-person-lines-fill"></i>{{ empty|default:"No leads match these filters." }}</div>{% endif %}

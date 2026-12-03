@@ -1,0 +1,17 @@
+{% extends "panel/base.html" %}
+{% block title %}Performance{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Performance</h1><div class="actions">{% include "partials/period.html" %}</div></div>
+{% include "partials/performance_metrics.html" with m=team %}
+<section class="card mb-4">
+  <div class="card-head"><h2>Employee comparison</h2><div class="end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'panel:report' 'performance' %}{% querystring %}"><i class="bi bi-download"></i> Download</a></div></div>
+  <div class="table-responsive"><table class="table">
+    <thead><tr><th>Employee</th><th class="num">Assigned</th><th class="num">Active now</th><th class="num">Calls</th><th class="num">Connected</th><th class="num">Leads contacted</th><th class="num">Follow-ups done</th><th class="num">Pending</th><th class="num">Overdue</th><th class="num">Qualified</th><th class="num">Converted</th><th class="num">Conversion</th></tr></thead>
+    <tbody>{% for r in rows %}<tr><td><a href="{% url 'panel:employee_detail' r.employee.pk %}{% querystring %}">{{ r.employee }}</a>{% if not r.employee.is_active %} <span class="muted small">(inactive)</span>{% endif %}</td><td class="num">{{ r.assigned }}</td><td class="num">{{ r.active_leads }}</td><td class="num">{{ r.calls }}</td><td class="num">{{ r.connections }}</td><td class="num">{{ r.contacted }}</td><td class="num">{{ r.follow_ups_completed }}</td><td class="num">{{ r.pending }}</td><td class="num {% if r.overdue %}late{% endif %}">{{ r.overdue }}</td><td class="num">{{ r.qualified }}</td><td class="num">{{ r.converted }}</td><td class="num">{{ r.conversion_rate }}%</td></tr>{% empty %}<tr><td colspan="12" class="muted">No employees yet.</td></tr>{% endfor %}</tbody>
+    <tfoot><tr><td>Team</td><td class="num">{{ team.assigned }}</td><td class="num">{{ team.active_leads }}</td><td class="num">{{ team.calls }}</td><td class="num">{{ team.connections }}</td><td class="num">{{ team.contacted }}</td><td class="num">{{ team.follow_ups_completed }}</td><td class="num">{{ team.pending }}</td><td class="num">{{ team.overdue }}</td><td class="num">{{ team.qualified }}</td><td class="num">{{ team.converted }}</td><td class="num">{{ team.conversion_rate }}%</td></tr></tfoot>
+  </table></div>
+  <div class="card-body pt-2 muted small">The team row counts each lead once and includes work logged by administrators, so it can differ from the sum of the rows. Conversion is the share of leads assigned in this period that have been converted.</div>
+</section>
+{% include "partials/charts.html" %}
+{% endblock %}
+{% block scripts %}{% include "partials/chart_scripts.html" %}{% endblock %}

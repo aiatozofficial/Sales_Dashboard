@@ -1,0 +1,11 @@
+{% extends "panel/base.html" %}
+{% block title %}Administrators{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Administrators</h1><div class="actions"><a class="btn btn-primary" href="{% url 'panel:administrator_create' %}"><i class="bi bi-plus-lg"></i> Add administrator</a></div></div>
+<div class="card"><div class="table-responsive"><table class="table"><thead><tr><th>Name</th><th>Role</th><th>Account</th><th>Last action</th><th></th></tr></thead><tbody>
+{% for p in people %}<tr><td>{{ p }}{% if p == user %} <span class="muted small">(you)</span>{% endif %}<div class="muted small">{{ p.email }}</div></td><td>{{ p.get_role_display }}</td><td><span class="status {% if p.is_active %}status-active{% endif %}">{% if p.is_active %}Active{% else %}Inactive{% endif %}</span></td><td class="nowrap">{{ p.last_action|date:"d M Y, g:i A"|default:"–" }}</td>
+<td><div class="d-flex gap-2 justify-content-end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'panel:administrator_edit' p.pk %}">Edit</a>{% if p != user %}
+<form method="post" action="{% url 'panel:account_reset' p.pk %}" data-confirm="Reset the password of {{ p }}?">{% csrf_token %}<button class="btn btn-sm btn-outline-secondary">Reset password</button></form>
+<form method="post" action="{% url 'panel:account_status' p.pk %}" {% if p.is_active %}data-confirm="Deactivate {{ p }}?"{% endif %}>{% csrf_token %}<input type="hidden" name="active" value="{% if p.is_active %}0{% else %}1{% endif %}"><button class="btn btn-sm btn-outline-{% if p.is_active %}danger{% else %}success{% endif %}">{% if p.is_active %}Deactivate{% else %}Activate{% endif %}</button></form>{% endif %}</div></td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

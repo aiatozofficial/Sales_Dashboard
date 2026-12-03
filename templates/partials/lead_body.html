@@ -1,0 +1,78 @@
+{% if pending %}
+<div class="notice {% if pending.is_overdue %}late-notice{% endif %}">
+  <i class="bi bi-calendar-event"></i>
+  <div><strong class="{% if pending.is_overdue %}late{% endif %}">{% if pending.is_overdue %}Follow-up overdue by {{ pending.due_at|timesince }}{% else %}Next follow-up{% endif %}</strong>: {{ pending.due_at|date:"l, d M Y, g:i A" }}{% if pending.remarks %}<div class="muted small">{{ pending.remarks|truncatechars:180 }}</div>{% endif %}</div>
+</div>
+{% endif %}
+<div class="row g-3">
+  <div class="col-xl-7">
+    <section class="card mb-3">
+      <div class="card-head"><h2>Lead information</h2><span class="end muted small">{{ lead.code }}</span></div>
+      <div class="card-body">
+        <dl class="facts">
+          <div><dt>Phone</dt><dd><a href="tel:{{ lead.phone }}">{{ lead.phone }}</a></dd></div>
+          <div><dt>Email</dt><dd>{% if lead.email %}<a href="mailto:{{ lead.email }}">{{ lead.email }}</a>{% else %}–{% endif %}</dd></div>
+          <div><dt>Company</dt><dd>{{ lead.company_name|default:"–" }}</dd></div>
+          <div><dt>City</dt><dd>{{ lead.city|default:"–" }}</dd></div>
+          <div><dt>Product or service</dt><dd>{{ lead.product|default:"–" }}</dd></div>
+          <div><dt>Source</dt><dd>{{ lead.source|default:"–" }}</dd></div>
+          <div><dt>Priority</dt><dd>{{ lead.get_priority_display }}</dd></div>
+          <div><dt>Created</dt><dd>{{ lead.created_at|date:"d M Y" }}</dd></div>
+          <div><dt>Assigned to</dt><dd>{{ lead.assigned_to|default:"Unassigned" }}</dd></div>
+        </dl>
+        {% if lead.remarks %}<hr><div class="muted small">Remarks</div><div class="prewrap">{{ lead.remarks }}</div>{% endif %}
+      </div>
+    </section>
+    <section class="card" id="log">
+      <div class="card-head"><h2>Log an interaction</h2></div>
+      <form class="card-body" method="post" action="#log">{% csrf_token %}
+        <input type="hidden" name="action" value="activity">
+        {% include "partials/form_errors.html" with form=activity_form %}
+        <div class="row">
+          {% include "partials/field.html" with field=activity_form.activity_type class="col-sm-6 mb-3" %}
+          {% include "partials/field.html" with field=activity_form.outcome class="col-sm-6 mb-3" %}
+          {% include "partials/field.html" with field=activity_form.interaction_at class="col-sm-6 mb-3" %}
+          {% include "partials/field.html" with field=activity_form.new_status class="col-sm-6 mb-3" %}
+        </div>
+        {% include "partials/field.html" with field=activity_form.remarks %}
+        <div class="row align-items-end">
+          {% include "partials/field.html" with field=activity_form.next_follow_up_at class="col-sm-6 mb-3" %}
+          {% if activity_form.complete_follow_up %}{% include "partials/field.html" with field=activity_form.complete_follow_up class="col-sm-6 mb-3" %}{% endif %}
+        </div>
+        <button class="btn btn-primary">Save activity</button>
+        {{ activity_form.outcomes_by_type|json_script:"outcomes-by-type" }}
+      </form>
+    </section>
+    {% if lead.assigned_to_id and not lead.is_closed %}
+    <section class="card mt-3" id="follow-up">
+      <div class="card-head"><h2>{% if pending %}Reschedule follow-up{% else %}Schedule a follow-up{% endif %}</h2></div>
+      <form class="card-body" method="post" action="#follow-up">{% csrf_token %}
+        <input type="hidden" name="action" value="follow_up">
+        {% include "partials/form_errors.html" with form=follow_up_form %}
+        <div class="row">
+          {% include "partials/field.html" with field=follow_up_form.due_at class="col-sm-5 mb-3" %}
+          <div class="col-sm-7 mb-3"><label class="form-label" for="follow_up_remarks">{% if pending %}Reason or remarks{% else %}Remarks{% endif %} <span class="muted fw-normal">(optional)</span></label><textarea class="form-control" id="follow_up_remarks" name="remarks" rows="1" maxlength="1000">{{ follow_up_form.remarks.value|default_if_none:"" }}</textarea></div>
+        </div>
+        <button class="btn btn-outline-primary">{% if pending %}Reschedule{% else %}Schedule{% endif %}</button>
+      </form>
+    </section>
+    {% endif %}
+  </div>
+  <div class="col-xl-5">
+    <section class="card">
+      <div class="card-head"><h2>History</h2></div>
+      <div class="card-body">
+        <ol class="timeline">
+        {% for e in timeline %}
+          <li class="{{ e.kind }}"><span class="icon"><i class="bi bi-{{ e.icon }}"></i></span>
+            <div><strong>{{ e.title }}</strong>
+              {% if e.activity.new_status %}<div class="small">Status: {{ e.activity.get_previous_status_display }} <i class="bi bi-arrow-right" aria-label="to"></i> {{ e.activity.get_new_status_display }}</div>{% endif %}
+              {% if e.body %}<div class="prewrap">{{ e.body }}</div>{% endif %}
+              <div class="muted small">{{ e.at|date:"d M Y, g:i A" }}{% if e.actor %}, {{ e.actor }}{% endif %}</div>
+            </div></li>
+        {% endfor %}
+        </ol>
+      </div>
+    </section>
+  </div>
+</div>

@@ -1,0 +1,5 @@
+<form class="filters mb-0" method="get" data-auto-submit>
+  {% include "partials/filter.html" with field=form.period %}
+  {% include "partials/filter.html" with field=form.start custom=True %}
+  {% include "partials/filter.html" with field=form.end custom=True %}
+</form>

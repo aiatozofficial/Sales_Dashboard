@@ -1,0 +1,171 @@
+import re
+
+from django import forms
+from django.db.models import Q
+
+from accounts.forms import DateInput, StyledFormMixin
+from accounts.models import User
+
+from .importing import IMPORT_FIELDS
+from .models import Lead, LeadImportBatch, LeadStatus, Priority
+from .validation import phone_key
+
+
+def source_choices():
+    values = Lead.objects.exclude(source="").order_by("source").values_list("source", flat=True).distinct()
+    return [(value, value) for value in values]
+
+
+class LeadForm(StyledFormMixin, forms.ModelForm):
+    class Meta:
+        model = Lead
+        fields = ["customer_name", "phone", "email", "company_name", "source", "city", "product", "priority", "remarks"]
+        widgets = {"remarks": forms.Textarea(attrs={"rows": 3})}
+
+    def clean_phone(self):
+        value = self.cleaned_data["phone"].strip()
+        self.instance.phone_key = phone_key(value)
+        match = Lead.objects.filter(phone_key=self.instance.phone_key).exclude(pk=self.instance.pk).first()
+        if match:
+            raise forms.ValidationError(f"This phone number already belongs to lead {match.code}.")
+        return value
+
+    def clean_email(self):
+        value = self.cleaned_data["email"].strip().lower()
+        match = Lead.objects.filter(email=value).exclude(pk=self.instance.pk).first() if value else None
+        if match:
+            raise forms.ValidationError(f"This email already belongs to lead {match.code}.")
+        return value
+
+
+class LeadFilterForm(StyledFormMixin, forms.Form):
+    """Search and filters of the lead lists. Invalid values are ignored rather than shown as errors."""
+
+    q = forms.CharField(required=False, label="Search", widget=forms.TextInput(attrs={"type": "search", "placeholder": "Name, phone, email, company or lead ID"}))
+    status = forms.ChoiceField(required=False, choices=[("", "All statuses"), ("OPEN", "All open"), *LeadStatus.choices])
+    priority = forms.ChoiceField(required=False, choices=[("", "All priorities"), *Priority.choices])
+    source = forms.ChoiceField(required=False)
+    employee = forms.ChoiceField(required=False)
+    created_from = forms.DateField(required=False, label="Received from", widget=DateInput())
+    created_to = forms.DateField(required=False, label="Received to", widget=DateInput())
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        if user.is_admin:
+            self.fields["source"].choices = [("", "All sources"), *source_choices()]
+            people = [(str(u.pk), str(u) + ("" if u.is_active else " (inactive)")) for u in User.objects.employees()]
+            self.fields["employee"].choices = [("", "All employees"), ("none", "Unassigned"), *people]
+        else:
+            del self.fields["source"], self.fields["employee"]
+
+    def apply(self, leads):
+        self.is_valid()
+        data = self.cleaned_data
+        if text := data.get("q"):
+            query = Q(customer_name__icontains=text) | Q(email__icontains=text) | Q(company_name__icontains=text) | Q(phone__icontains=text)
+            digits = re.sub(r"\D", "", text)
+            if len(digits) >= 4:
+                query |= Q(phone_key__contains=digits[-10:])
+            if match := re.fullmatch(r"(?:LD-?)?0*(\d{1,9})", text.strip(), re.IGNORECASE):
+                query |= Q(pk=int(match.group(1)))
+            leads = leads.filter(query)
+        if data.get("status") == "OPEN":
+            leads = leads.open()
+        elif data.get("status"):
+            leads = leads.filter(status=data["status"])
+        for name in ("priority", "source"):
+            if data.get(name):
+                leads = leads.filter(**{name: data[name]})
+        if data.get("employee") == "none":
+            leads = leads.unassigned()
+        elif data.get("employee"):
+            leads = leads.filter(assigned_to=data["employee"])
+        if data.get("created_from"):
+            leads = leads.filter(created_at__date__gte=data["created_from"])
+        if data.get("created_to"):
+            leads = leads.filter(created_at__date__lte=data["created_to"])
+        return leads
+
+
+class UploadForm(StyledFormMixin, forms.Form):
+    file = forms.FileField(label="Excel or CSV file", widget=forms.FileInput(attrs={"accept": ".xlsx,.csv"}))
+    default_source = forms.CharField(
+        required=False, max_length=100, label="Lead source for rows without one",
+        widget=forms.TextInput(attrs={"placeholder": "For example: Trade fair"}),
+    )
+
+
+class MappingForm(StyledFormMixin, forms.Form):
+    def __init__(self, *args, batch, **kwargs):
+        super().__init__(*args, **kwargs)
+        columns = [("", "Not in this file")] + [(str(i), name) for i, name in enumerate(batch.headers)]
+        for name, (label, required, _) in IMPORT_FIELDS.items():
+            self.fields[name] = forms.ChoiceField(
+                label=label, required=required, choices=columns, initial=str(batch.column_mapping.get(name, "")),
+                widget=forms.Select(attrs={"class": "form-select"}),
+                error_messages={"required": "Choose the column that holds this."},
+            )
+
+    def clean(self):
+        data = super().clean()
+        used = {}
+        for name, value in list(data.items()):
+            if value and value in used:
+                self.add_error(name, f"This column is already used for {IMPORT_FIELDS[used[value]][0].lower()}.")
+            used.setdefault(value, name)
+        return data
+
+    @property
+    def mapping(self):
+        return {name: int(value) for name, value in self.cleaned_data.items() if value}
+
+
+class EmployeeChoiceField(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, user):
+        return f"{user.full_name} ({user.profile.employee_id})"
+
+
+class DistributionForm(StyledFormMixin, forms.Form):
+    batch = forms.ModelChoiceField(
+        queryset=LeadImportBatch.objects.filter(status=LeadImportBatch.Status.COMPLETED),
+        required=False, empty_label="Any", label="Import batch",
+    )
+    source = forms.ChoiceField(required=False)
+    priority = forms.ChoiceField(required=False, choices=[("", "Any"), *Priority.choices])
+    limit = forms.IntegerField(required=False, min_value=1, label="Maximum number of leads",
+                               widget=forms.NumberInput(attrs={"placeholder": "All"}))
+    employees = EmployeeChoiceField(
+        queryset=User.objects.none(), widget=forms.CheckboxSelectMultiple,
+        error_messages={"required": "Select at least one employee."},
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["source"].choices = [("", "Any"), *source_choices()]
+        self.fields["employees"].queryset = User.objects.employees().active().select_related("profile")
+
+    def lead_ids(self):
+        """Oldest leads first, high priority before the rest, so everyone gets a similar mix."""
+        data = self.cleaned_data
+        leads = Lead.objects.unassigned().open()
+        if data["batch"]:
+            leads = leads.filter(import_batch=data["batch"])
+        for name in ("source", "priority"):
+            if data[name]:
+                leads = leads.filter(**{name: data[name]})
+        rank = {Priority.HIGH: 0, Priority.MEDIUM: 1, Priority.LOW: 2}
+        rows = sorted(leads.order_by("created_at", "pk").values_list("pk", "priority"), key=lambda row: rank[row[1]])
+        return [pk for pk, _ in rows][: data["limit"]]
+
+
+class AssignForm(forms.Form):
+    """Bulk assignment from the lead list. The selection itself is checked in the view."""
+
+    employee = forms.ModelChoiceField(queryset=User.objects.none(), required=False, empty_label="Choose an employee")
+    note = forms.CharField(required=False, max_length=255)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["employee"].queryset = User.objects.employees().active()
+        self.fields["employee"].widget.attrs["class"] = "form-select form-select-sm"
+        self.fields["note"].widget.attrs.update({"class": "form-control form-control-sm", "placeholder": "Note (optional)"})

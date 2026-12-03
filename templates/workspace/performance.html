@@ -1,0 +1,15 @@
+{% extends "workspace/base.html" %}
+{% block title %}My performance{% endblock %}
+{% block content %}
+<div class="page-head"><h1>My performance</h1><div class="actions">{% include "partials/period.html" %}</div></div>
+{% include "partials/performance_metrics.html" %}
+<div class="metrics-title"><h2>Right now</h2></div>
+<div class="metrics">
+  {% include "partials/metric.html" with label="Total assigned leads" value=m.total_leads %}
+  {% include "partials/metric.html" with label="Active leads" value=m.active_leads %}
+  {% include "partials/metric.html" with label="Pending follow-ups" value=m.pending %}
+  {% include "partials/metric.html" with label="Overdue follow-ups" value=m.overdue alert=True %}
+</div>
+{% include "partials/charts.html" %}
+{% endblock %}
+{% block scripts %}{% include "partials/chart_scripts.html" %}{% endblock %}

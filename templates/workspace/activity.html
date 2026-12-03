@@ -1,0 +1,14 @@
+{% extends "workspace/base.html" %}
+{% block title %}My activity{% endblock %}
+{% block content %}
+<div class="page-head"><h1>My activity</h1></div>
+<form class="filters" hx-get="{{ request.path }}" hx-trigger="change, submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
+  {% include "partials/filter.html" with field=form.period %}
+  {% include "partials/filter.html" with field=form.start custom=True %}
+  {% include "partials/filter.html" with field=form.end custom=True %}
+  {% include "partials/filter.html" with field=form.activity_type %}
+  {% include "partials/filter.html" with field=form.outcome %}
+  {% include "partials/reset_filters.html" %}
+</form>
+<div class="card" id="results">{% partialdef results inline %}{% include "partials/activity_table.html" with rows=page %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
+{% endblock %}
