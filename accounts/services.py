@@ -1,4 +1,5 @@
-"""Creating and changing accounts. Nobody but the owner of an account ever knows its password."""
+"""Creating and changing accounts. Nobody but the owner of an account knows the password it is used with:
+administrators hand out a link, or a temporary password that must be replaced at the first sign-in."""
 import re
 import unicodedata
 
@@ -61,19 +62,24 @@ def _save_employee(user, details):
                 raise
 
 
+def _give_password(user, temporary=""):
+    user.set_password(temporary or None)  # None: a password nobody can sign in with
+    user.must_change_password = bool(temporary)
+
+
 @transaction.atomic
 def create_account(form, *, role, actor, request=None):
-    """Create an account from a valid form. It has no password until its owner opens the setup link."""
+    """Create an account from a valid form, with a temporary password or, until its owner opens the setup link, with none."""
     user = form.save(commit=False)
     user.role = role
     user.is_superuser = role == User.Role.SUPER_ADMIN
-    user.set_unusable_password()
+    _give_password(user, form.cleaned_data.get("password"))
     if role == User.Role.EMPLOYEE:
         user.is_active = form.cleaned_data["is_active"]
         _save_employee(user, {name: form.cleaned_data[name] for name in form.PROFILE_FIELDS})
     else:
         user.save()
-    details = {"role": user.role, "email": user.email, "active": user.is_active}
+    details = {"role": user.role, "email": user.email, "active": user.is_active, "password": "temporary" if user.must_change_password else "setup link"}
     if user.is_employee:
         details.update(employee_id=user.staff_id, username=user.username)
     record(actor, "account.created", user, f"Created {user.get_role_display()} account for {user}{f' ({user.staff_id})' if user.staff_id else ''}", metadata=details, request=request)
@@ -108,11 +114,13 @@ def set_active(user, active, *, actor, request=None):
     record(actor, f"account.{verb}", user, f"{verb.capitalize()} {user}", request=request)
 
 
-def end_password(user, *, actor, request=None):
-    """Make the old password, every session and every earlier setup link useless."""
+def end_password(user, *, actor, temporary="", request=None):
+    """Make the old password, every session and every earlier setup link useless. temporary: the password to use instead."""
     waiting = not user.has_usable_password()
-    user.set_unusable_password()
-    user.must_change_password = False
+    _give_password(user, temporary)
     user.save(update_fields=["password", "must_change_password"])
-    text = f"Created a new password setup link for {user}" if waiting else f"Reset the password of {user}"
+    if temporary:
+        text = f"Set a temporary password for {user}"
+    else:
+        text = f"Created a new password setup link for {user}" if waiting else f"Reset the password of {user}"
     record(actor, "account.password_reset", user, text, request=request)

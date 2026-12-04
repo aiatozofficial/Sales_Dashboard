@@ -19,7 +19,7 @@ from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
 from django.utils import timezone
 
 from accounts.models import User
-from activities.models import CONNECTED_CALL_OUTCOMES, ActivityType, FollowUp, LeadActivity
+from activities.models import CONNECTED_CALL_OUTCOMES, OUTCOMES_BY_TYPE, ActivityType, FollowUp, LeadActivity
 from leads.models import CLOSED_STATUSES, Lead, LeadAssignment, LeadStatus
 
 IS_CALL = Q(activity_type=ActivityType.CALL)
@@ -181,6 +181,41 @@ def first_activity_day(employee=None):
     activities = LeadActivity.objects.filter(performed_by=employee) if employee else LeadActivity.objects
     first = activities.aggregate(first=Min("interaction_at"))["first"]
     return timezone.localdate(first) if first else None
+
+
+def contact_types(period, employee=None):
+    """{type: interactions logged in the period}, with every type."""
+    found = _logged(period, employee).order_by().values_list("activity_type").annotate(Count("pk"))
+    return {**dict.fromkeys(ActivityType.values, 0), **dict(found)}
+
+
+def call_outcomes(period, employee=None):
+    """{outcome: phone calls}, with every outcome a call can have."""
+    found = _logged(period, employee).filter(IS_CALL).order_by().values_list("outcome").annotate(Count("pk"))
+    return {**dict.fromkeys([o.value for o in OUTCOMES_BY_TYPE[ActivityType.CALL]], 0), **dict(found)}
+
+
+def _logged(period, employee):
+    activities = LeadActivity.objects.filter(period.q("interaction_at"))
+    return activities.filter(performed_by=employee) if employee else activities
+
+
+def funnel(period):
+    """How far the leads received in the period have come until now. Every step is part of the one before it."""
+    history = LeadActivity.objects.filter(lead=OuterRef("pk"))
+    return Lead.objects.filter(period.q("created_at")).aggregate(
+        received=Count("pk"),
+        contacted=Count("pk", filter=Exists(history)),
+        qualified=Count("pk", filter=Exists(history.filter(BECAME_QUALIFIED)) | Exists(history.filter(BECAME_CONVERTED))),
+        converted=Count("pk", filter=Exists(history.filter(BECAME_CONVERTED))),
+    )
+
+
+def lead_sources(period):
+    """[(source, leads received, of which converted now)], the largest first. Leads without a source come last, as ""."""
+    rows = Lead.objects.filter(period.q("created_at")).order_by().values_list("source").annotate(
+        received=Count("pk"), won=Count("pk", filter=Q(status=LeadStatus.CONVERTED)))
+    return sorted(rows, key=lambda row: (not row[0], -row[1], row[0]))
 
 
 # --- Trends ---------------------------------------------------------------

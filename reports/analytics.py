@@ -7,9 +7,9 @@ from .periods import PeriodForm
 
 SECTIONS = {
     "team": "Team", "employees": "Employees", "calls": "Call activity", "conversions": "Conversions", "statuses": "Lead statuses",
-    "followups": "Follow-ups",
+    "followups": "Follow-ups", "channels": "Contact", "sources": "Sources",
 }
-PERSONAL = ("calls", "conversions", "statuses", "followups")
+PERSONAL = ("calls", "conversions", "statuses", "followups", "channels")
 COMPARISON = {
     "assigned": "Assigned", "active_leads": "Active now", "calls": "Calls", "connections": "Connected", "contacted": "Contacted",
     "follow_ups_completed": "Follow-ups done", "pending": "Pending", "overdue": "Overdue", "qualified": "Qualified",
@@ -53,9 +53,16 @@ def build(request, own=None):
     elif section == "statuses":
         leads = Lead.objects.filter(assigned_to=person) if person else Lead.objects.all()
         shown, download = charts.lead_status_chart(leads, request.user, person, compare), "leads-by-status"
+    elif section == "channels":
+        shown, download = [{**charts.contact_chart(period, person), "name": "Type of contact"}, {**charts.call_outcome_chart(period, person), "name": "Call results"}], "activity"
+        chosen = request.GET.get("compare") if request.GET.get("compare") in ("contact", "outcomes") else ""
+    elif section == "sources":
+        shown, download = [charts.source_chart(period), charts.funnel_chart(period)], "leads-by-source"
+        shown[0]["name"], shown[1]["name"] = "Sources", "Funnel"
+        chosen = request.GET.get("compare") if request.GET.get("compare") in ("sources", "funnel") else ""
     else:
         shown, download = charts.follow_up_chart(period, person, by_employee=compare), "followups-by-employee"
     context.update(download=download, chart=charts.card(
-        shown, choose="Compare" if section == "employees" else "", unit=unit, view=request.GET.get("chart", ""), chosen=chosen, remember=True,
+        shown, choose="Compare" if section == "employees" else "", label="Chart", unit=unit, view=request.GET.get("chart", ""), chosen=chosen, remember=True,
     ))
     return context

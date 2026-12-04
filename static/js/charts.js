@@ -56,6 +56,13 @@
     };
   }
 
+  /** Long names on two lines, so that they are never cut off. */
+  function twoLines(name) {
+    if (name.length <= 18) return name;
+    const spaces = [...name.matchAll(/ /g)].map((m) => m.index).sort((a, b) => Math.abs(a - name.length / 2) - Math.abs(b - name.length / 2));
+    return spaces.length ? [name.slice(0, spaces[0]), name.slice(spaces[0] + 1)] : name;
+  }
+
   /** One row per name: bars (one measure), grouped (two side by side) or people (parts of a whole). */
   function rowChart(view, data, frame, suffix) {
     const stacked = view === "people", single = data.series.length === 1;
@@ -64,31 +71,32 @@
       const { ctx } = chart;
       ctx.save();
       Object.assign(ctx, { fillStyle: ink, font: `600 12px ${Chart.defaults.font.family}`, textBaseline: "middle" });
-      chart.data.datasets.forEach((set, n) => chart.getDatasetMeta(n).data.forEach((bar, i) => ctx.fillText(number(set.data[i]) + suffix, bar.x + 7, bar.y + 0.5)));
+      chart.data.datasets.forEach((set, n) => chart.getDatasetMeta(n).data.forEach((bar, i) => ctx.fillText(number(set.data[i]) + suffix + (frame.notes?.[i] ? `  (${frame.notes[i]})` : ""), bar.x + 7, bar.y + 0.5)));
       ctx.restore();
     } };
     const open = (items) => (items.length && frame.links ? frame.links[items[0].index] : null);
     return { height: frame.labels.length * (view === "grouped" ? 50 : 36) + 34, config: {
       type: "bar",
-      data: { labels: frame.labels, datasets: data.series.map((s) => ({ label: s.name, data: frame.values[s.key], backgroundColor: s.colors ? s.colors.map(color) : color(s.color),
+      data: { labels: frame.labels.map(twoLines), datasets: data.series.map((s) => ({ label: s.name, data: frame.values[s.key], backgroundColor: s.colors ? s.colors.map(color) : color(s.color),
         maxBarThickness: 18, categoryPercentage: 0.8, barPercentage: stacked || single ? 0.85 : 0.92, stack: stacked ? "all" : undefined, borderRadius: stacked ? 0 : 3, borderSkipped: "start", borderColor: surface, borderWidth: stacked ? { right: 2 } : 0 })) },
       plugins: [ends],
       options: {
-        indexAxis: "y", maintainAspectRatio: false, animation, interaction: { mode: "index", axis: "y", intersect: false }, layout: { padding: { right: stacked ? 4 : 44 } },
+        indexAxis: "y", maintainAspectRatio: false, animation, interaction: { mode: "index", axis: "y", intersect: false }, layout: { padding: { right: stacked ? 4 : frame.notes ? 96 : 44 } },
         onClick: (_, items) => { const link = open(items); if (link) location.href = link; },
         onHover: (event, items) => { event.native.target.style.cursor = open(items) ? "pointer" : "default"; },
         scales: { x: { ...values(suffix, stacked), max: undefined }, y: { stacked, grid: { display: false }, border: { display: false }, ticks: { color: ink, font: { size: 13 }, autoSkip: false } } },
-        plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: { label: (x) => ` ${x.dataset.label}: ${number(x.raw)}${suffix}` } } },
+        plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: { title: (items) => frame.labels[items[0].dataIndex], label: (x) => ` ${x.dataset.label}: ${number(x.raw)}${suffix}` } } },
       },
     } };
   }
 
-  function ringChart(data, frame) {
+  /** A pie, or a doughnut with the total in the middle. */
+  function ringChart(view, data, frame) {
     const [s] = data.series, parts = frame.values[s.key], total = parts.reduce((a, b) => a + b, 0);
     return { config: {
       type: "doughnut",
-      data: { labels: frame.labels, datasets: [{ data: parts, backgroundColor: s.colors.map(color), borderColor: surface, borderWidth: 2, hoverOffset: 3 }] },
-      options: { maintainAspectRatio: false, cutout: "74%", layout: { padding: 2 }, animation,
+      data: { labels: frame.labels, datasets: [{ data: parts, backgroundColor: s.colors.map(color), borderColor: surface, borderWidth: total && Math.max(...parts) < total ? 2 : 0, hoverOffset: 3 }] },
+      options: { maintainAspectRatio: false, cutout: view === "pie" ? 0 : "74%", layout: { padding: 2 }, animation,
         onClick: (_, items) => { if (items.length && frame.links) location.href = frame.links[items[0].index]; },
         plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: { label: (x) => ` ${number(x.raw)} of ${number(total)} (${Math.round((x.raw / total) * 100)}%)` } } } },
     } };
@@ -96,7 +104,7 @@
 
   // --- The parts around the chart ----------------------------------------------
   /** The doughnut with its figures as text beside it. */
-  function ringBox(data, frame, canvas) {
+  function ringBox(view, data, frame, canvas) {
     const { ring } = data, [s] = data.series, total = frame.values[s.key].reduce((a, b) => a + b, 0);
     const key = (name, c, link) => node(link ? "a" : "span", { class: "key", "data-color": c, href: link }, name);
     const list = node("ul", { class: "parts" }, ...frame.labels.map((name, i) => {
@@ -104,7 +112,7 @@
       return node("li", {}, key(name, s.colors[i], frame.links?.[i]), node("b", {}, number(value)), ...(ring.share ? [node("span", { class: "muted num share" }, total ? `${Math.round((value / total) * 100)}%` : "–")] : []));
     }));
     if (ring.apart) list.append(node("li", { class: "apart" }, key(ring.apart.name, ring.apart.color), node("b", {}, number(ring.apart.value))));
-    return node("div", { class: "rings" }, node("div", { class: "ring" }, canvas, node("p", {}, node("b", {}, ring.value), ring.label)), node("div", {}, ...(ring.note ? [node("p", { class: "of" }, ring.note)] : []), list));
+    return node("div", { class: "rings" }, node("div", { class: `ring ${view}` }, canvas, ...(view === "pie" ? [] : [node("p", {}, node("b", {}, ring.value), ring.label)])), node("div", {}, ...(ring.note || view === "pie" ? [node("p", { class: "of" }, ring.note ?? `${ring.value} ${ring.label}`)] : []), list));
   }
 
   function legend(view, data, frame) {
@@ -126,11 +134,16 @@
   }
 
   // --- Cards -------------------------------------------------------------------
-  function start(root) {
+  const kept = new Map(); // what was chosen in each card, for when the page reads its figures again
+  const charts = new Map(); // card: the chart drawn in it
+  function start(root, again) {
+    root.dataset.started = "";
     const spec = JSON.parse(root.querySelector("script[type='application/json']").textContent);
     const body = root.querySelector("[data-body]"), controls = root.querySelector("[data-controls]"), own = root.querySelector("[data-own-table]");
-    const chosen = { chart: spec.chosen, view: spec.view, unit: spec.unit };
-    let drawn = null;
+    const name = spec.charts.map((c) => c.key).join();
+    const chosen = (again && kept.get(name)) || { chart: spec.chosen, view: spec.view, unit: spec.unit };
+    kept.set(name, chosen);
+    let drawn = null, quiet = again;
 
     const group = (name, label, options, value) => node("div", { class: "seg", role: "group", "aria-label": label },
       ...options.map((o) => node("button", { type: "button", "data-choose": name, "data-value": o.key, "aria-pressed": String(o.key === value) }, ...(o.icon ? [icon(o.icon)] : []), o.name)));
@@ -162,22 +175,24 @@
       if (chart.empty && !(own && view.key === "table")) { body.replaceChildren(node("div", { class: "empty" }, icon("bar-chart"), "Nothing recorded for this period yet.")); return; }
       if (view.key === "table") { body.replaceChildren(...(own ? [] : [tableBox(chart.title, frame.table)])); return; }
       const suffix = chart.suffix ?? "", canvas = node("canvas", { role: "img", "aria-label": `${chart.title}, ${view.name.toLowerCase()}.${chart.views.some((v) => v.key === "table") ? " Choose Table for the exact figures." : ""}` });
-      const rows = ["bars", "grouped", "people"].includes(view.key);
-      const made = view.key === "ring" ? ringChart(data, frame) : rows ? rowChart(view.key, data, frame, suffix) : timeChart(view.key, data, frame, suffix);
-      if (view.key === "ring") body.replaceChildren(ringBox(data, frame, canvas));
+      const rows = ["bars", "grouped", "people"].includes(view.key), round = ["pie", "ring"].includes(view.key);
+      const made = round ? ringChart(view.key, data, frame) : rows ? rowChart(view.key, data, frame, suffix) : timeChart(view.key, data, frame, suffix);
+      if (round) body.replaceChildren(ringBox(view.key, data, frame, canvas));
       else {
         const box = node("div", { class: "chart-box" }, canvas);
         if (made.height) box.style.height = `${made.height}px`;
         body.replaceChildren(...legend(view.key, data, frame), box);
         made.size?.(box.clientWidth);
       }
+      if (quiet) made.config.options.animation = false;
       drawn = new Chart(canvas, made.config);
+      charts.set(root, drawn);
     }
 
     /** Keep the choice in the address, so that Reload, Back, a new period and the download use it too. */
     function remember() {
       if (!spec.remember) return;
-      const address = new URL(location.href), choice = { chart: chosen.view, group: chosen.unit, ...(spec.choose ? { compare: chosen.chart } : {}) };
+      const address = new URL(location.href), choice = { chart: chosen.view, group: chosen.unit, ...(spec.charts.length > 1 ? { compare: chosen.chart } : {}) };
       for (const [name, value] of Object.entries(choice)) {
         if (!value) continue;
         address.searchParams.set(name, value);
@@ -198,8 +213,15 @@
     root.addEventListener("click", (event) => { const button = event.target.closest("button[data-choose]"); if (button) choose(button.dataset.choose, button.dataset.value); });
     root.addEventListener("change", (event) => { if (event.target.matches("select[data-choose]")) choose("chart", event.target.value); });
     draw();
+    quiet = false;
   }
 
   // The text on the charts uses the same font as the page, so wait for it
-  document.fonts.load("400 12px Inter").finally(() => document.querySelectorAll("[data-chart]").forEach(start));
+  document.fonts.load("400 12px Inter").finally(() => document.querySelectorAll("[data-chart]").forEach((root) => start(root, false)));
+
+  // New figures arrived: draw them in the same way as before, and let go of the old charts
+  document.addEventListener("htmx:afterSwap", () => {
+    for (const [root, chart] of charts) if (!root.isConnected) { chart.destroy(); charts.delete(root); }
+    document.querySelectorAll("[data-chart]:not([data-started])").forEach((root) => start(root, true));
+  });
 })();

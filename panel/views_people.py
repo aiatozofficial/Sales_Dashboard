@@ -3,14 +3,15 @@ from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Max, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.defaultfilters import pluralize
+from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
-from accounts.forms import AdminAccountForm, EmployeeForm
+from accounts.forms import AdminAccountForm, EmployeeForm, NewAdminAccountForm, NewEmployeeForm, ResetPasswordForm
 from accounts.models import User
 from accounts.permissions import admin_required, super_admin_required
 from accounts.services import create_account, end_password, set_active, setup_link, update_account
-from activities.models import ActivityType, LeadActivity
+from activities.models import LeadActivity
 from config.web import active_filter_chips, apply_sort, paginate, render_results
 from leads.models import CLOSED_STATUSES, Lead
 from leads.services import unassign_leads
@@ -49,20 +50,23 @@ def employees(request):
     })
 
 
-def _setup_page(request, user, created=False):
-    """Show the link with which the owner of the account chooses a password. Only its signature is checked later, it is not stored."""
-    return render(request, "panel/setup_link.html", {"account": user, "link": setup_link(user, request), "created": created})
+def _sign_in_page(request, user, password="", created=False):
+    """Show, once, what its owner needs to sign in: the temporary password, or the link to choose one. Neither is stored."""
+    return render(request, "panel/sign_in_details.html", {
+        "account": user, "password": password, "link": "" if password else setup_link(user, request), "created": created,
+        "login_url": request.build_absolute_uri(reverse("login")),
+    })
 
 
 @admin_required
 @never_cache
 def employee_create(request):
-    form = EmployeeForm(request.POST or None)
+    form = NewEmployeeForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        return _setup_page(request, create_account(form, role=User.Role.EMPLOYEE, actor=request.user, request=request), created=True)
+        user = create_account(form, role=User.Role.EMPLOYEE, actor=request.user, request=request)
+        return _sign_in_page(request, user, form.cleaned_data["password"], created=True)
     return render(request, "panel/form.html", {
         "form": form, "title": "Add employee", "back": "panel:employees", "submit": "Create account",
-        "note": "You then get a link to send to the employee. They use it to choose their own password.",
     })
 
 
@@ -84,22 +88,14 @@ def employee_detail(request, pk):
     period = form.get_period()
     held, m = metrics.held_leads(user), metrics.one_employee_metrics(user, period)
     activity, unit = charts.activity_charts(period, m, user), metrics.automatic_unit(period)
-    type_counts = dict(
-        LeadActivity.objects.filter(performed_by=user).filter(period.q("interaction_at"))
-        .order_by().values_list("activity_type").annotate(Count("pk"))
-    )
-    activity_breakdown = [
-        {"label": label, "count": type_counts.get(code, 0)}
-        for code, label in ActivityType.choices
-    ]
     return render(request, "panel/employee_detail.html", {
         "person": user, "form": form, "period": period, "held": held, "m": m,
-        "activity_breakdown": activity_breakdown,
         "follow_up_rate": metrics.follow_up_note(metrics.follow_up_completion(period, user)),
         "charts": [
             charts.card(activity["calls"], unit=unit), charts.card(activity["conversions"], unit=unit),
             charts.card(charts.lead_status_chart(Lead.objects.filter(assigned_to=user), request.user, user)),
             charts.card(charts.follow_up_chart(period, user)),
+            charts.card(charts.contact_chart(period, user)), charts.card(charts.call_outcome_chart(period, user)),
         ],
         "recent": LeadActivity.objects.filter(performed_by=user).select_related("lead", "performed_by")[:10],
         "leads": Lead.objects.filter(assigned_to=user).open().with_next_follow_up()[:10],
@@ -125,9 +121,10 @@ def administrators(request):
 @super_admin_required
 @never_cache
 def administrator_create(request):
-    form = AdminAccountForm(request.POST or None)
+    form = NewAdminAccountForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        return _setup_page(request, create_account(form, role=form.cleaned_data["role"], actor=request.user, request=request), created=True)
+        user = create_account(form, role=form.cleaned_data["role"], actor=request.user, request=request)
+        return _sign_in_page(request, user, form.cleaned_data["password"], created=True)
     return render(request, "panel/form.html", {"form": form, "title": "Add administrator", "back": "panel:administrators", "submit": "Create account"})
 
 
@@ -166,10 +163,24 @@ def account_status(request, pk):
     return _back_to(user)
 
 
+def _password_page(request, user, form):
+    return render(request, "panel/reset_password.html", {"account": user, "form": form})
+
+
+@admin_required
+def account_password(request, pk):
+    """Choose how somebody gets a new password. Nothing changes before account_reset."""
+    user = _manageable_account(request, pk)
+    return _password_page(request, user, ResetPasswordForm(user=user))
+
+
 @admin_required
 @require_POST
 @never_cache
 def account_reset(request, pk):
     user = _manageable_account(request, pk)
-    end_password(user, actor=request.user, request=request)
-    return _setup_page(request, user)
+    form = ResetPasswordForm(request.POST, user=user)
+    if not form.is_valid():
+        return _password_page(request, user, form)
+    end_password(user, temporary=form.cleaned_data["password"], actor=request.user, request=request)
+    return _sign_in_page(request, user, form.cleaned_data["password"])

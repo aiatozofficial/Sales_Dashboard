@@ -183,12 +183,13 @@
     const button = event.target.closest("[data-copy]");
     if (!button) return;
     const field = document.getElementById(button.dataset.copy), label = button.querySelector("span");
+    const name = button.dataset.name ??= label.textContent;
     field.select();
     let copied = true;
     try { await navigator.clipboard.writeText(field.value); } catch { copied = document.execCommand("copy"); } // the clipboard needs HTTPS
     label.textContent = copied ? "Copied" : "Press Ctrl+C";
     document.getElementById("announce").textContent = label.textContent;
-    setTimeout(() => { label.textContent = "Copy link"; }, 2500);
+    setTimeout(() => { label.textContent = name; }, 2500);
   });
 
   document.getElementById("find-report")?.addEventListener("input", (event) => {
@@ -278,6 +279,30 @@
     button.setAttribute("aria-label", showing ? "Show password" : "Hide password");
     const icon = button.querySelector("i");
     if (icon) icon.className = showing ? "bi bi-eye" : "bi bi-eye-slash";
+  });
+
+  // First password of an account: temporary, or chosen by its owner with a link
+  document.querySelectorAll("[data-first-password]").forEach((box) => {
+    const fields = [...box.querySelectorAll("input.form-control")];
+    const sync = () => { box.querySelector("[data-temporary]").hidden = box.querySelector("[type=radio]:checked")?.value !== "temporary"; };
+    box.addEventListener("change", sync);
+    sync();
+    box.querySelector("[data-generate-password]").addEventListener("click", () => {
+      // Easy to read aloud: no letters and digits that look alike
+      const letters = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789", made = [];
+      while (made.length < 12) {
+        const [n] = crypto.getRandomValues(new Uint8Array(1));
+        if (n < 256 - (256 % letters.length)) made.push(letters[n % letters.length]);
+      }
+      const password = [0, 4, 8].map((i) => made.slice(i, i + 4).join("")).join("-");
+      fields.forEach((field) => {
+        field.value = password;
+        field.classList.remove("is-invalid");
+        const toggle = box.querySelector(`[data-toggle-password="${field.id}"]`);
+        if (field.type === "password") toggle.click();
+      });
+      document.getElementById("announce").textContent = "A password has been filled in.";
+    });
   });
 
   // Global Quick Lead Search in topbar
@@ -373,6 +398,53 @@
       item.classList.toggle("d-none", Boolean(q) && !item.textContent.toLowerCase().includes(q));
     });
   });
+
+  // Admin pages: what the team records appears by itself. Parts marked data-live are read again when something changed.
+  const updates = document.querySelector("[data-updates]");
+  if (updates) {
+    let shown = updates.dataset.position, timer = null, checking = false;
+    const setCount = (count) => updates.querySelectorAll("[data-updates-count]").forEach((node) => {
+      node.textContent = count;
+      if (node.classList.contains("count")) node.hidden = !count;
+    });
+    // Not while somebody is typing, choosing or ticking something there: then it waits for the next round
+    const inUse = (part) => document.querySelector(".modal.show, .offcanvas.show, dialog[open]") || part.matches("[aria-busy=true]")
+      || part.querySelector("[name=leads]:checked") || (part.contains(document.activeElement) && document.activeElement.matches("input, select, textarea"));
+    async function refresh(part) {
+      const before = new Set([...part.querySelectorAll("[data-update]")].map((item) => item.dataset.update));
+      const active = part.contains(document.activeElement) ? document.activeElement : null;
+      const chart = active?.closest("[data-chart]"), place = chart && [...part.querySelectorAll("[data-chart]")].indexOf(chart);
+      const whole = part.dataset.live === "whole", y = content.scrollTop, pageY = window.scrollY;
+      await htmx.ajax("GET", location.pathname + location.search, { target: `#${part.id}`, swap: whole ? "outerHTML" : "innerHTML", ...(whole ? { select: `#${part.id}` } : {}) });
+      content.scrollTop = y; // the parts were away for a moment, and the browser moved the page
+      if (window.scrollY !== pageY) window.scrollTo(0, pageY);
+      const now = document.getElementById(part.id);
+      now.querySelectorAll("[data-update]").forEach((item) => item.classList.toggle("fresh", !before.has(item.dataset.update)));
+      if (active?.dataset.choose) now.querySelectorAll("[data-chart]")[place]?.querySelector(`[data-choose=${active.dataset.choose}][data-value="${active.dataset.value}"]`)?.focus({ preventScroll: true });
+    }
+    async function check() {
+      clearTimeout(timer);
+      if (document.hidden || checking) return; // goes on when the page is looked at again
+      checking = true;
+      try {
+        const response = await fetch(updates.dataset.updates, { headers: { Accept: "application/json" } });
+        if (response.redirected || response.status === 403) return; // signed out
+        if (response.ok) {
+          const { position, unseen } = await response.json();
+          if (!updates.querySelector(".dropdown-menu.show")) setCount(unseen);
+          const parts = [...document.querySelectorAll("[data-live]")];
+          if (position !== shown && !parts.some(inUse)) {
+            for (const part of parts) await refresh(part);
+            shown = position;
+          }
+        }
+      } catch { /* no connection: try again later */ } finally { checking = false; }
+      timer = setTimeout(check, 10000);
+    }
+    timer = setTimeout(check, 10000);
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+    document.addEventListener("htmx:afterSwap", (event) => { if (event.detail.target.id === "updates-list") setCount(0); });
+  }
 
   // Re-apply proportional stack bars after HTMX swaps
   document.addEventListener("htmx:afterSettle", () => {

@@ -49,12 +49,21 @@ def _my_follow_ups(request):
 def dashboard(request):
     mine = _my_follow_ups(request).select_related("lead")
     due = mine.overdue() | mine.due_today()  # a follow-up missed earlier today is in both, but listed once
-    held = metrics.held_leads(request.user)
+    held, month = metrics.held_leads(request.user), preset_period("30d")
+    m = metrics.one_employee_metrics(request.user, month)
+    activity = charts.activity_charts(month, m, request.user)
     recent_activities = LeadActivity.objects.filter(performed_by=request.user).select_related("lead")[:5]
     return render(request, "workspace/dashboard.html", {
         "held": held,
         "stages": charts.stages(held["by_status"]),
-        "m": metrics.one_employee_metrics(request.user, preset_period("30d")),
+        "m": m,
+        "activity": charts.card([
+            {**charts.brief(activity["calls"], month, "combo", "line"), "name": "Calls"},
+            {**charts.brief(activity["conversions"], month, "columns", "line"), "name": "Conversions"},
+        ], label="Chart", unit="day"),
+        "stages_chart": charts.card({**charts.lead_status_chart(_my_leads(request), request.user, request.user, views=[("pie", "stages"), ("bars", "main")]), "title": "My lead stages"}),
+        "follow_ups": charts.card({**charts.follow_up_chart(month, request.user, over_time=False, views=["ring"]), "title": "My follow-ups", "hint": month.label}),
+        "contact": charts.card({**charts.brief(charts.contact_chart(month, request.user), month, "pie", "bars"), "title": "My contact types"}),
         "due": due.order_by("due_at")[:6], "due_count": due.count(), "today_count": mine.later_today().count(),
         "new_leads": _my_leads(request).filter(status="NEW")[:6],
         "recent_activities": recent_activities,

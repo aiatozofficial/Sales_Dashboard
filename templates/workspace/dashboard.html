@@ -41,19 +41,16 @@
     {% for lead in new_leads %}<div class="call-row"><div class="clip"><a class="fw-semibold" href="{% url 'workspace:lead_detail' lead.pk %}">{{ lead.customer_name }}</a><div class="muted small clip">{% if lead.priority == "HIGH" %}<span class="late">High priority</span>{% if lead.product %} · {% endif %}{% endif %}{{ lead.product|default:lead.phone }}</div></div><div class="call-actions"><button type="button" class="btn btn-sm btn-icon" data-copy-text="{{ lead.phone }}" title="Copy {{ lead.phone }}" aria-label="Copy phone {{ lead.phone }}"><i class="bi bi-copy" aria-hidden="true"></i></button><a class="btn btn-sm btn-outline-primary" href="{% url 'workspace:lead_detail' lead.pk %}#log" aria-label="Log call with {{ lead.customer_name }}">Log call</a></div></div>
     {% empty %}<div class="empty"><i class="bi bi-check2-circle" aria-hidden="true"></i>No new leads waiting.</div>{% endfor %}
   </section>
-  <section class="card w6">
-    <header class="card-head"><h2>My lead pipeline</h2><a class="end small" href="{{ results_url }}?view=statuses">All statuses</a></header>
-    <div class="card-body">
-      {% if held.total %}<div class="stack-bar">{% for s in stages %}{% if s.count %}<a href="{{ leads_url }}?status={{ s.key }}" data-color="{{ s.color }}" data-grow="{{ s.count }}" aria-label="{{ s.name }}: {{ s.count }} leads" title="{{ s.name }}: {{ s.count }}"></a>{% endif %}{% endfor %}</div>{% endif %}
-      <ul class="parts">{% for s in stages %}<li><a class="key" data-color="{{ s.color }}" href="{{ leads_url }}?status={{ s.key }}">{{ s.name }}</a><b>{{ s.count|intcomma }}</b></li>{% endfor %}</ul>
-    </div>
-  </section>
-  <section class="card w6">
+  {% include "partials/chart.html" with chart=activity class="w8" %}
+  {% include "partials/chart.html" with chart=stages_chart class="w4" %}
+  {% include "partials/chart.html" with chart=follow_ups class="w4 third" %}
+  {% include "partials/chart.html" with chart=contact class="w4 third" %}
+  <section class="card w4 third last">
     <header class="card-head"><h2>My recent activity</h2><a class="end small" href="{% url 'workspace:activity' %}">Full history</a></header>
     {% if recent_activities %}<div class="list-group list-group-flush">
       {% for a in recent_activities %}
       <a class="list-group-item list-group-item-action d-flex align-items-start gap-2" href="{% url 'workspace:lead_detail' a.lead_id %}">
-        <div class="me-auto">
+        <div class="me-auto clip-box">
           <div class="fw-semibold">{{ a.lead.customer_name }} <span class="muted small fw-normal">· {{ a.get_activity_type_display }} ({{ a.get_outcome_display }})</span></div>
           <div class="muted small clip">{{ a.remarks|truncatechars:80 }}</div>
         </div>
@@ -65,3 +62,4 @@
 </div>
 {% include "partials/follow_up_modal.html" %}
 {% endblock %}
+{% block scripts %}{% include "partials/chart_scripts.html" %}{% endblock %}

@@ -28,6 +28,7 @@
       <div class="qs-dropdown" id="quick-search-results" hidden></div>
     </div>
     <div class="ms-auto d-flex align-items-center gap-2 gap-sm-3">
+      {% if user.is_admin %}{% include "partials/updates_button.html" %}{% endif %}
       {% include "partials/bell.html" %}
       <div class="dropdown">
         <button class="btn user-menu" type="button" data-bs-toggle="dropdown" aria-expanded="false">

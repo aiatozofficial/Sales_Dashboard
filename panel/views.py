@@ -1,11 +1,14 @@
 from django.conf import settings as django_settings
 from django.db.models import Q
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import User
 from accounts.permissions import admin_required, super_admin_required
+from activities import feed
 from activities.actions import complete_follow_up_post, quick_complete_context
 from activities.filters import ActivityFilterForm, bucket_tabs, chosen_bucket
 from activities.models import OUTCOMES_BY_TYPE, ActivityType, FollowUp, LeadActivity
@@ -45,7 +48,6 @@ def dashboard(request):
     rows.sort(key=lambda row: (-row["converted"], -row["qualified"], -row["calls"], row["employee"].full_name))
     follow_ups = FollowUp.objects.all()
     team = metrics.team_metrics(month)
-    recent_activities = LeadActivity.objects.select_related("lead", "performed_by")[:6]
     return render(request, "panel/dashboard.html", {
         "employees": User.objects.employees().count(),
         "active_employees": User.objects.employees().active().count(),
@@ -57,15 +59,39 @@ def dashboard(request):
         "today_due": follow_ups.later_today().count(),
         "waiting": Lead.objects.unassigned().open().count(),
         "stages": charts.stages(statuses),
-        "rows": rows[:5],
+        "rows": rows,
         "team": team,
         "period_key": period_key,
         "period_choices": OVERVIEW_PERIODS,
         "period_label": month.label,
-        "recent_activities": recent_activities,
+        **_feed(12),
         "activity": charts.overview_card(),
         "follow_ups": charts.card({**charts.follow_up_chart(month, over_time=False, views=["ring"]), "hint": month.label}),
+        "stages_chart": charts.card({**charts.lead_status_chart(Lead.objects.all(), request.user, views=[("pie", "stages"), ("bars", "main")]), "title": "Lead stages"}),
+        "contact": charts.card(charts.brief(charts.contact_chart(month), month, "pie", "bars")),
+        "outcomes": charts.card(charts.brief(charts.call_outcome_chart(month), month, "bars", "table")),
+        "funnel": charts.card({**charts.funnel_chart(month), "hint": f"Leads received: {month.label.lower()}"}),
+        "sources": charts.card({**charts.source_chart(month), "hint": month.label}),
+        "team_chart": charts.team_card(rows, month),
     })
+
+
+def _feed(limit):
+    return {"updates": feed.team_updates(limit), "today": f"{timezone.localdate():%Y%m%d}"}
+
+
+@admin_required
+def updates(request):
+    """Asked every few seconds by open admin pages (static/js/app.js): has the team recorded anything?"""
+    return JsonResponse({"position": feed.position(), "unseen": feed.unseen(request)})
+
+
+@admin_required
+def updates_list(request):
+    """The list under the Team updates button. Opening it makes everything in it seen."""
+    feed.mark_seen(request)  # first: what is recorded in between then still counts as new
+    context = _feed(15)
+    return render(request, "partials/updates.html", context)
 
 
 @admin_required

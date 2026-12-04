@@ -19,7 +19,8 @@ Open http://127.0.0.1:8000.
 
 **Start for real**: use an empty database (delete `db.sqlite3`, or point `DATABASE_URL` at a new PostgreSQL
 database), run `migrate`, then `python manage.py createsuperuser`. That account is the Super Admin. Create
-everyone else from the application; each new account gets a one-time link with which its owner chooses a password.
+everyone else from the application, with a temporary password (replaced at the first sign-in) or a one-time link with which
+its owner chooses a password.
 
 ## PostgreSQL
 
@@ -51,7 +52,7 @@ Sign-in failures are counted from the audit log, so the protection also works af
 
 | Folder | Contents |
 |---|---|
-| `accounts` | User model, roles, sign-in (`backends.py`, `throttle.py`), employee IDs and setup links (`services.py`) |
+| `accounts` | User model, roles, sign-in (`backends.py`, `throttle.py`), employee IDs, temporary passwords and setup links (`services.py`) |
 | `leads` | Leads, importing (`importing.py`), assignment and distribution (`services.py`) |
 | `activities` | Interactions and follow-ups (`services.py`) |
 | `reports` | Performance figures (`metrics.py`), analytics pages (`analytics.py`), chart data (`charts.py`), report list (`catalog.py`), Excel/CSV/PDF (`exporters.py`) |

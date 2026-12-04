@@ -23,6 +23,7 @@
   <div><dt>Joined</dt><dd>{{ person.profile.joining_date|date:"d M Y"|default:"–" }}</dd></div><div><dt>Last sign-in</dt><dd>{{ person.last_login|date:"d M Y, g:i A"|default:"Never" }}</dd></div>
 </dl></div></section>
 <div class="page-head"><h2>Performance</h2><div class="actions">{% include "partials/period.html" with class="inline" %}</div></div>
+<div id="live" data-live="whole">
 {% include "partials/performance_metrics.html" %}
 <div class="metrics">
   {% include "partials/metric.html" with label="Leads held" value=held.total note="Right now" %}
@@ -30,15 +31,9 @@
   {% include "partials/metric.html" with label="Pending follow-ups" value=m.pending note="Right now" %}
   {% include "partials/metric.html" with label="Overdue follow-ups" value=m.overdue alert=True note="Right now" %}
 </div>
-{% if activity_breakdown %}
-<div class="channel-strip mb-4">
-  {% for item in activity_breakdown %}
-  <div class="channel-pill"><span class="muted small">{{ item.label }}</span><strong>{{ item.count }}</strong></div>
-  {% endfor %}
-</div>
-{% endif %}
 <div class="charts">{% for chart in charts %}{% include "partials/chart.html" %}{% endfor %}</div>
 <section class="card mb-4"><div class="card-head"><h2>Open leads</h2><a class="end small" href="{{ leads_url }}?employee={{ person.pk }}">All leads of {{ person }}</a></div>{% include "partials/lead_table.html" with rows=leads empty="No open leads." %}</section>
 <section class="card"><div class="card-head"><h2>Recent activity</h2><a class="end small" href="{% url 'panel:activity' %}?employee={{ person.pk }}&amp;period=all">Full activity history</a></div>{% include "partials/activity_table.html" with rows=recent empty="No activity logged yet." %}</section>
+</div>
 {% endblock %}
 {% block scripts %}{% include "partials/chart_scripts.html" %}{% endblock %}

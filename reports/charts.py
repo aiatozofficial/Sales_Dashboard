@@ -13,6 +13,7 @@ from datetime import timedelta
 from django.urls import reverse
 from django.utils import timezone
 
+from activities.models import CONNECTED_CALL_OUTCOMES, ActivityType, Outcome
 from leads.models import STAGES, LeadStatus
 
 from . import metrics
@@ -22,12 +23,15 @@ UNITS = {"day": "Daily", "week": "Weekly", "month": "Monthly"}
 VIEWS = {  # key: (name, icon)
     "combo": ("Combined", "bar-chart-line"), "columns": ("Columns", "bar-chart"), "line": ("Line", "graph-up"), "area": ("Area", "graph-up-arrow"),
     "stacked": ("Stacked", "layers"), "bars": ("Bars", "bar-chart-steps"), "grouped": ("Grouped bars", "bar-chart-steps"),
-    "people": ("By employee", "people"), "ring": ("Doughnut", "pie-chart"), "table": ("Table", "table"),
+    "people": ("By employee", "people"), "pie": ("Pie", "pie-chart-fill"), "ring": ("Doughnut", "pie-chart"), "table": ("Table", "table"),
 }
 CALLS = [("calls", "Calls attempted", "attempted"), ("connections", "Successful connections", "connected")]
 RESULTS = [("qualified", "Qualified leads", "qualified"), ("converted", "Converted leads", "converted")]
 OUTCOMES = [("on_time", "Completed on time", "ontime"), ("late", "Completed late", "late"), ("missed", "Overdue", "overdue")]
 STAGE_COLORS = {"NEW": "stage-new", "IN_PROGRESS": "stage-progress", "QUALIFIED": "stage-qualified", "CONVERTED": "stage-converted", "CLOSED": "stage-closed"}
+
+
+TYPE_COLORS = {"CALL": "type-call", "WHATSAPP": "type-whatsapp", "EMAIL": "type-email", "MEETING": "type-meeting", "OTHER": "type-other"}
 
 
 def chart(key, title, data, views, *, hint="", empty=False, **extra):
@@ -188,6 +192,34 @@ def follow_up_chart(period, employee=None, *, over_time=True, by_employee=None, 
     return chart("followups", "Follow-up completion", data, only or views, hint=str(period), empty=not (due or not_due))
 
 
+# --- Interactions -----------------------------------------------------------------
+
+
+def _parts(names, numbers, colors, *, first, what, **extra):
+    """The parts of one total, for a pie, a doughnut, bars and a table."""
+    total = sum(numbers)
+    return {"main": {
+        "series": [{"key": "n", "name": what, "colors": colors}], "ring": {"value": f"{total:,}", "label": what.lower(), "share": True}, **extra,
+        "frames": [{"key": "all", "labels": names, "values": {"n": numbers}, "table": table(
+            first, names, [(what, numbers), ("Share", [percent_text(metrics.percent(n, total)) for n in numbers])], [total, percent_text(metrics.percent(total, total))])}],
+    }}
+
+
+def contact_chart(period, employee=None):
+    """How customers were contacted."""
+    counts = metrics.contact_types(period, employee)
+    data = _parts([t.label for t in ActivityType], [counts[t.value] for t in ActivityType], [TYPE_COLORS[t.value] for t in ActivityType], first="Type", what="Interactions")
+    return chart("contact", "Contact types", data, ["pie", "ring", "bars", "table"], hint=str(period), empty=not any(counts.values()))
+
+
+def call_outcome_chart(period, employee=None):
+    """What became of the phone calls. Those that reached the customer have the colour of connections."""
+    counts = metrics.call_outcomes(period, employee)
+    reached = set(CONNECTED_CALL_OUTCOMES)
+    data = _parts([Outcome(code).label for code in counts], list(counts.values()), ["connected" if code in reached else "attempted" for code in counts], first="Result", what="Calls")
+    return chart("outcomes", "Results of phone calls", data, ["bars", "table"], hint=str(period), empty=not any(counts.values()))
+
+
 # --- Leads ------------------------------------------------------------------------
 
 
@@ -224,7 +256,7 @@ def lead_status_chart(leads, user, employee=None, by_employee=None, views=None, 
             "key": "all", "labels": [s["name"] for s in groups], "links": [lead_list(user, status=s["key"], **only) for s in groups], "values": {"n": [s["count"] for s in groups]},
         }]},
     }
-    options = ["bars", ("ring", "stages"), "table"]
+    options = ["bars", ("pie", "stages"), ("ring", "stages"), "table"]
     if by_employee is not None:
         owners = [(person.pk, str(person)) for person in by_employee]
         if any(owner is None for owner, _ in found):
@@ -236,8 +268,44 @@ def lead_status_chart(leads, user, employee=None, by_employee=None, views=None, 
                 "values": {key: [sum(found.get((pk, code), 0) for code in codes) for pk, _ in owners] for key, _, codes in STAGES},
             }],
         }
-        options.insert(2, ("people", "people"))
+        options.insert(3, ("people", "people"))
     return chart("statuses", "Leads by status", data, views or options, hint=hint, empty=not total)
+
+
+def brief(made, period, *views):
+    """The same chart for a small card: a short hint and only these views."""
+    return {**made, "hint": period.label, "views": [view for view in made["views"] if view["key"] in views]}
+
+
+def funnel_chart(period):
+    """Leads received in the period, and how many of them were contacted, qualified and converted so far."""
+    steps = metrics.funnel(period)
+    names, numbers = ["Received", "Contacted", "Qualified", "Converted"], [steps[k] for k in ("received", "contacted", "qualified", "converted")]
+    shares = [metrics.percent(n, steps["received"]) for n in numbers]
+    data = {"main": {"series": [{"key": "n", "name": "Leads", "colors": ["stage-new", "stage-progress", "stage-qualified", "stage-converted"]}], "frames": [{
+        "key": "all", "labels": names, "values": {"n": numbers}, "notes": [percent_text(share) for share in shares],
+        "table": table("Step", names, [("Leads", numbers), ("Of those received", [percent_text(share) for share in shares])]),
+    }]}}
+    return chart("funnel", "Sales funnel", data, ["bars", "table"], hint=f"Leads received: {str(period).lower() if period.start is None else period}", empty=not steps["received"])
+
+
+def source_chart(period, most=8):
+    """Where the leads received in the period came from."""
+    rows = metrics.lead_sources(period)
+    named = [row for row in rows if row[0]]
+    shown, rest = (named, []) if len(named) <= most else (named[:most - 1], named[most - 1:])
+    if rest:
+        shown.append((f"{len(rest)} other sources", sum(r[1] for r in rest), sum(r[2] for r in rest)))
+    shown += [("Not recorded", n, won) for source, n, won in rows if not source]
+    names, received, converted = [r[0] for r in shown], [r[1] for r in shown], [r[2] for r in shown]
+    data = {"main": {
+        "series": [{"key": "received", "name": "Leads received", "color": "stage-progress"}, {"key": "converted", "name": "Converted so far", "color": "converted"}],
+        "totals": {"received": sum(received), "converted": sum(converted)},
+        "frames": [{"key": "all", "labels": names, "values": {"received": received, "converted": converted}, "table": table(
+            "Source", names, [("Received", received), ("Converted", converted), ("Conversion", [percent_text(metrics.percent(c, n)) for n, c in zip(received, converted)])],
+            [sum(received), sum(converted), percent_text(metrics.percent(sum(converted), sum(received)))])}],
+    }}
+    return chart("sources", "Lead sources", data, ["grouped", "table"], hint=str(period), empty=not rows)
 
 
 # --- Employees ----------------------------------------------------------------------
@@ -275,6 +343,18 @@ def employee_charts(rows, period):
         views.append("table")
         result.append(chart(key, name, data, views, hint="Right now" if now else str(period), suffix="%" if percentage else "", empty=not any(row[key] for row in people)))
     return result
+
+
+def team_card(rows, period, most=8):
+    """The employee comparison of the overview: the first few, without the table, which has its own page."""
+    made = employee_charts(rows, period)
+    for item in made:
+        item["hint"] = item["hint"] if item["hint"] == "Right now" else period.label
+        item["views"] = [view for view in item["views"] if view["key"] != "table"]
+        for part in item["data"].values():
+            for frame in part["frames"]:
+                frame.update(labels=frame["labels"][:most], links=frame["links"][:most], values={key: values[:most] for key, values in frame["values"].items()})
+    return card(made, choose="Compare")
 
 
 # --- Overview -------------------------------------------------------------------------

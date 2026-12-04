@@ -3,6 +3,7 @@ from django.utils import timezone
 
 from leads.models import Lead
 
+from . import feed
 from .models import FollowUp
 
 
@@ -18,7 +19,9 @@ def follow_up_counts(request):
         later_today=Count("pk", filter=Q(due_at__gte=now, due_at__lte=end_of_day)),
     )
     waiting_leads = Lead.objects.unassigned().open().count() if user.is_admin else 0
+    team = {"updates_position": feed.position(), "updates_unseen": feed.unseen(request)} if user.is_admin and "HX-Request" not in request.headers else {}
     return {
+        **team,
         "reminders": {**counts, "total": counts["overdue"] + counts["later_today"]},
         "waiting_leads": waiting_leads,
     }

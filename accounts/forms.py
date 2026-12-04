@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, SetPasswordForm
+from django.contrib.auth.password_validation import validate_password
 from django.core.validators import RegexValidator
 
 from .models import EmployeeProfile, User
@@ -71,6 +72,51 @@ class StyledSetPasswordForm(NewPasswordMixin, SetPasswordForm):
     pass
 
 
+class FirstPasswordMixin(forms.Form):
+    """How somebody gets into their account: with a temporary password, or with a link to choose one.
+
+    A temporary password has to be replaced at the first sign-in, so an administrator never knows the one in use.
+    """
+
+    password_method = forms.ChoiceField(
+        label="Password", required=False, initial="temporary", widget=forms.RadioSelect,
+        choices=[("temporary", "Create a temporary password"), ("link", "Send a link to choose one")],
+    )
+    password1 = forms.CharField(label="Temporary password", required=False, strip=False, max_length=128, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+    password2 = forms.CharField(label="Repeat the password", required=False, strip=False, max_length=128, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
+
+    def account(self):
+        """Whose password it is: a password may not look like their name or email address."""
+        return getattr(self, "instance", None)
+
+    def _post_clean(self):
+        super()._post_clean()  # a model form fills in its instance here
+        data = self.cleaned_data
+        data["password"] = ""
+        if data.get("password_method") != "temporary":
+            return
+        first, second = data.get("password1") or "", data.get("password2") or ""
+        if not first:
+            self.add_error("password1", "Enter a password, or choose Generate.")
+        elif first != second:
+            self.add_error("password2", "The two passwords are not the same.")
+        else:
+            try:
+                validate_password(first, self.account())
+                data["password"] = first
+            except forms.ValidationError as error:
+                self.add_error("password1", error)
+
+
+class ResetPasswordForm(StyledFormMixin, FirstPasswordMixin):
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+
+    def account(self):
+        return self.user
+
+
 class AccountForm(StyledFormMixin, forms.ModelForm):
     class Meta:
         model = User
@@ -89,6 +135,10 @@ class AdminAccountForm(AccountForm):
 
     class Meta(AccountForm.Meta):
         fields = ["full_name", "email", "role"]
+
+
+class NewAdminAccountForm(FirstPasswordMixin, AdminAccountForm):
+    pass
 
 
 class EmployeeForm(AccountForm):
@@ -140,3 +190,7 @@ class EmployeeForm(AccountForm):
 
     def clean_username(self):
         return self._free(self.cleaned_data["username"].strip().lower(), "This username is already in use.")
+
+
+class NewEmployeeForm(FirstPasswordMixin, EmployeeForm):
+    pass

@@ -93,7 +93,7 @@ class ChartTests(AppTestCase):
     def test_lead_statuses(self):
         context = self.open(self.admin, "panel:performance", view="statuses")
         chart = context["chart"]["charts"][0]
-        self.assertEqual([view["key"] for view in chart["views"]], ["bars", "ring", "people", "table"])
+        self.assertEqual([view["key"] for view in chart["views"]], ["bars", "pie", "ring", "people", "table"])
         self.assertEqual(sum(chart["data"]["main"]["frames"][0]["values"]["n"]), 4)
         people = chart["data"]["people"]["frames"][0]
         self.assertEqual((people["labels"], people["values"]["CONVERTED"], people["values"]["NEW"]), (["Ann", "Bob", "Unassigned"], [1, 0, 0], [0, 0, 1]))
@@ -102,7 +102,7 @@ class ChartTests(AppTestCase):
             for i, link in enumerate(frame["links"]):
                 self.assertEqual(self.client.get(link).context["page"].paginator.count, sum(values[i] for values in frame["values"].values()), link)
         one = self.open(self.admin, "panel:performance", view="statuses", employee=self.ann.pk)["chart"]["charts"][0]
-        self.assertEqual(([v["key"] for v in one["views"]], sum(one["data"]["main"]["frames"][0]["values"]["n"])), (["bars", "ring", "table"], 2))
+        self.assertEqual(([v["key"] for v in one["views"]], sum(one["data"]["main"]["frames"][0]["values"]["n"])), (["bars", "pie", "ring", "table"], 2))
 
     def test_employee_comparison(self):
         chart = self.open(self.admin, "panel:performance", view="employees", period="90d", compare="connections", chart="grouped")["chart"]
@@ -113,14 +113,37 @@ class ChartTests(AppTestCase):
         self.assertEqual([v["key"] for v in made["active_leads"]["views"]], ["bars", "table"])  # nothing sensible to show beside it
 
     def test_employees_see_only_their_own_analytics(self):
-        for section in ("calls", "conversions", "statuses", "followups", "team", "employees"):
+        for section in ("calls", "conversions", "statuses", "followups", "channels", "sources", "team", "employees"):
             response = self.client_class()
             response.force_login(self.bob)
             page = response.get(reverse("workspace:performance"), {"view": section, "employee": self.ann.pk, "period": "90d"})
             self.assertNotIn("Ann", page.content.decode())
             self.assertEqual((page.context["m"]["calls"], page.context["person"]), (1, self.bob))
             self.assertNotIn("people", page.context["chart"]["charts"][0]["data"])
-            self.assertIn(page.context["section"], ("calls", "conversions", "statuses", "followups"))
+            self.assertIn(page.context["section"], ("calls", "conversions", "statuses", "followups", "channels"))
+
+    def test_contact_and_call_results(self):
+        self.log(self.b, self.ann, activity_type="WHATSAPP", outcome="SENT", interaction_at=self.noon - timedelta(days=2))
+        for person, types, calls in ((None, 7, 6), (self.ann, 6, 5), (self.bob, 1, 1)):
+            for period in (preset_period("90d"), Period()):
+                contact, outcomes = charts.contact_chart(period, person)["data"]["main"], charts.call_outcome_chart(period, person)["data"]["main"]
+                self.assertEqual((sum(contact["frames"][0]["values"]["n"]), sum(outcomes["frames"][0]["values"]["n"])), (types, calls))
+        values = charts.call_outcome_chart(preset_period("90d"))["data"]["main"]["frames"][0]
+        self.assertEqual({k: v for k, v in zip(values["labels"], values["values"]["n"]) if v}, {"Connected": 4, "No answer": 1, "Busy": 1})
+        self.assertTrue(charts.contact_chart(preset_period("today"))["empty"])
+
+    def test_funnel_and_sources(self):
+        type(self.a).objects.filter(pk__in=[self.a.pk, self.b.pk]).update(source="Website")
+        frame = charts.funnel_chart(Period())["data"]["main"]["frames"][0]
+        self.assertEqual((frame["values"]["n"], frame["notes"]), ([4, 3, 2, 1], ["100%", "75%", "50%", "25%"]))
+        frame = charts.source_chart(Period())["data"]["main"]["frames"][0]
+        self.assertEqual((frame["labels"], frame["values"]), (["Website", "Not recorded"], {"received": [2, 2], "converted": [1, 0]}))
+        for number, lead in enumerate(self.make_leads(12)):
+            type(lead).objects.filter(pk=lead.pk).update(source=f"S{number:02d}")
+        frame = charts.source_chart(Period())["data"]["main"]["frames"][0]
+        self.assertEqual((len(frame["labels"]), sum(frame["values"]["received"])), (9, 16))
+        for section in ("channels", "sources"):
+            self.assertEqual(self.open(self.admin, "panel:performance", view=section, period="90d")["section"], section)
 
     def test_reports_leave_a_share_of_nothing_empty(self):
         self.make_employee("New")

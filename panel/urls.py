@@ -6,6 +6,8 @@ app_name = "panel"
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
+    path("updates/", views.updates, name="updates"),
+    path("updates/list/", views.updates_list, name="updates_list"),
     path("activity/", views.activity, name="activity"),
     path("follow-ups/", views.follow_ups, name="follow_ups"),
     path("follow-ups/complete/", views.follow_up_complete, name="follow_up_complete"),
@@ -22,6 +24,7 @@ urlpatterns = [
     path("administrators/new/", views_people.administrator_create, name="administrator_create"),
     path("administrators/<int:pk>/edit/", views_people.administrator_edit, name="administrator_edit"),
     path("accounts/<int:pk>/status/", views_people.account_status, name="account_status"),
+    path("accounts/<int:pk>/password/", views_people.account_password, name="account_password"),
     path("accounts/<int:pk>/reset-password/", views_people.account_reset, name="account_reset"),
     # Leads
     path("leads/", views_leads.leads, name="leads"),

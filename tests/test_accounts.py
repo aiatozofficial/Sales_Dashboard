@@ -107,6 +107,60 @@ class EmployeeFormTests(AccountCase):
             self.assertIn("Employee ID", self.client.get(reverse("panel:report_download", args=[key]), {"format": "csv", "period": "all"}).getvalue().decode("utf-8-sig").splitlines()[0], key)
 
 
+class TemporaryPasswordTests(AccountCase):
+    """An administrator can set the first password. Its owner has to replace it, so nobody else knows the one in use."""
+
+    def set(self, **values):
+        return self.create(**{"password_method": "temporary", "password1": NEW, "password2": NEW, **values})
+
+    def test_from_creation_to_the_first_sign_in(self):
+        response = self.set()
+        self.assertContains(response, f"Temporary password: {NEW}")
+        self.assertIn("no-store", response["Cache-Control"])
+        user = User.objects.get(email="cara@x.test")
+        self.assertTrue(user.check_password(NEW) and user.must_change_password)
+        self.assertNotIn(NEW, "".join(f"{e.description}{e.metadata}" for e in AuditLog.objects.all()) + user.password)
+        self.assertContains(self.client.get(reverse("panel:employees")), "Temporary password")
+        employee = self.client_class()
+        self.assertTrue(self.login("emp001", NEW, employee))
+        self.assertRedirects(employee.get(reverse("workspace:leads")), reverse("password_change"))
+        employee.post(reverse("password_change"), {"old_password": NEW, "new_password1": "My-own-one-88", "new_password2": "My-own-one-88"})
+        self.assertEqual(employee.get(reverse("workspace:leads")).status_code, 200)
+        self.assertFalse(self.login("emp001", NEW))
+        self.assertNotContains(self.client.get(reverse("panel:employees")), "Temporary password")
+
+    def test_weak_and_different_passwords_are_refused(self):
+        for values, field in (({"password1": "", "password2": ""}, "password1"), ({"password2": "x"}, "password2"), ({"password1": "short", "password2": "short"}, "password1"),
+                              ({"password1": "1234567890", "password2": "1234567890"}, "password1"), ({"password1": "cara@x.test", "password2": "cara@x.test"}, "password1")):
+            self.assertIn(field, self.set(**values).context["form"].errors, values)
+        self.assertFalse(User.objects.filter(email="cara@x.test").exists())
+
+    def test_the_link_is_still_possible_and_ignores_a_typed_password(self):
+        response = self.set(password_method="link")
+        self.assertFalse(User.objects.get(email="cara@x.test").has_usable_password())
+        self.assertRedirects(self.set_password(response.context["link"]), reverse("login"))
+
+    def test_reset_with_a_temporary_password(self):
+        employee = self.client_class()
+        self.login("ann@x.test", "pw", employee)
+        url = reverse("panel:account_reset", args=[self.ann.pk])
+        self.assertContains(self.client.get(reverse("panel:account_password", args=[self.ann.pk])), url)
+        self.client.post(url, {"password_method": "temporary", "password1": "short", "password2": "short"})
+        self.assertTrue(self.login("ann@x.test", "pw"))  # nothing changed yet
+        self.assertContains(self.client.post(url, {"password_method": "temporary", "password1": NEW, "password2": NEW}), NEW)
+        self.assertEqual(employee.get(reverse("workspace:leads")).status_code, 302)
+        self.assertFalse(self.login("ann@x.test", "pw"))
+        self.assertTrue(self.login("ann@x.test", NEW))
+        self.assertEqual(AuditLog.objects.get(action="account.password_reset").description, "Set a temporary password for Ann")
+
+    def test_only_for_accounts_one_may_manage(self):
+        for target in (self.owner, self.admin):
+            self.assertEqual(self.client.get(reverse("panel:account_password", args=[target.pk])).status_code, 403)
+            self.assertEqual(self.client.post(reverse("panel:account_reset", args=[target.pk]), {"password_method": "temporary", "password1": NEW, "password2": NEW}).status_code, 403)
+        self.client.force_login(self.ann)
+        self.assertEqual(self.client.get(reverse("panel:account_password", args=[self.bob.pk])).status_code, 403)
+
+
 class SetupLinkTests(AccountCase):
     def test_from_invitation_to_first_sign_in(self):
         link = self.create().context["link"]

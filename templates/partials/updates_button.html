@@ -1,0 +1,7 @@
+<div class="dropdown" data-updates="{% url 'panel:updates' %}" data-position="{{ updates_position }}">
+  <button type="button" class="bell" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" title="Team updates" hx-get="{% url 'panel:updates_list' %}" hx-trigger="show.bs.dropdown" hx-target="#updates-list"><i class="bi bi-broadcast" aria-hidden="true"></i><span class="visually-hidden">Team updates, <span data-updates-count>{{ updates_unseen }}</span> new</span><span class="count count-news" data-updates-count aria-hidden="true" {% if not updates_unseen %}hidden{% endif %}>{{ updates_unseen }}</span></button>
+  <div class="dropdown-menu dropdown-menu-end updates-menu">
+    <div class="card-head"><h2>Team updates</h2><a class="end small" href="{% url 'panel:activity' %}">Full activity log</a></div>
+    <div id="updates-list"><p class="muted small p-3 mb-0">Loading…</p></div>
+  </div>
+</div>
