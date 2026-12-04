@@ -1,3 +1,4 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}No access{% endblock %}
-{% block body %}<main class="auth"><div class="text-center"><div class="empty p-0"><i class="bi bi-shield-lock" aria-hidden="true"></i></div><h1>You don't have access to this page</h1><p class="muted">If you opened a lead, it may have been reassigned.</p><a class="btn btn-primary" href="/">Go to my dashboard</a></div></main>{% endblock %}
+{% block body %}<main class="auth"><div class="text-center"><img class="logo" src="{% static 'img/logo.png' %}" width="572" height="371" alt="AI A to Z, Basics to Brilliance"><h1>You don't have access to this page</h1><p class="muted">If you opened a lead, it may have been reassigned.</p><a class="btn btn-primary" href="/">Go to my dashboard</a></div></main>{% endblock %}

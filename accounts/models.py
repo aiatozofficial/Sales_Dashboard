@@ -69,6 +69,12 @@ class User(AbstractUser):
         return "".join(p[0] for p in (parts[:1] + parts[1:][-1:])).upper()
 
     @property
+    def staff_id(self):
+        """The employee ID, or nothing for administrators."""
+        profile = getattr(self, "profile", None)
+        return profile.employee_id if profile else ""
+
+    @property
     def is_employee(self):
         return self.role == self.Role.EMPLOYEE
 

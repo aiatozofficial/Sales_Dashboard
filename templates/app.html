@@ -1,45 +1,43 @@
 {% extends "base.html" %}
-{% load navigation %}
+{% load navigation static %}
+{% block body_class %}has-menu{% endblock %}
 {% block body %}
 {% navigation as nav %}
 <a class="btn btn-outline-primary skip" href="#main">Skip to content</a>
 <aside class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="sidebar" aria-label="Main navigation">
-  <div class="offcanvas-header d-lg-none"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="offcanvas" data-bs-target="#sidebar"><i class="bi bi-x-lg" aria-hidden="true"></i> Close menu</button></div>
-  <div class="offcanvas-body">
-    <div class="brand"><i class="bi bi-bar-chart-line-fill" aria-hidden="true"></i><span>Sales Management<small>{% if user.is_admin %}Administration{% else %}My workspace{% endif %}</small></span></div>
-    {% for item in nav.items %}
-    <a class="item {% if item.active %}active{% endif %}" {% if item.active %}aria-current="page"{% endif %} {% if item.show %}data-show="{{ item.show }}"{% endif %} href="{{ item.url }}"><i class="bi bi-{{ item.icon }}" aria-hidden="true"></i>{{ item.label }}{% if item.is_follow_ups and reminders.overdue %}<span class="count" title="Overdue">{{ reminders.overdue }}<span class="visually-hidden"> overdue</span></span>{% endif %}</a>
-    {% endfor %}
-  </div>
+  <div class="logo"><a href="{% url 'home' %}"><img src="{% static 'img/logo.png' %}" width="572" height="371" alt="AI A to Z, Basics to Brilliance. Go to the overview"></a><button type="button" class="btn-close d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="Close menu"></button></div>
+  <nav aria-label="Main">
+    {% for group in nav.groups %}{% if group.heading %}<h2>{{ group.heading }}</h2>{% endif %}
+    {% for item in group.items %}<a class="item {% if item.active %}active{% endif %}" {% if item.active %}aria-current="page"{% endif %} href="{{ item.url }}"><i class="bi bi-{{ item.icon }}" aria-hidden="true"></i>{{ item.label }}{% if item.is_follow_ups and reminders.overdue %}<span class="count" title="Overdue">{{ reminders.overdue }}<span class="visually-hidden"> overdue</span></span>{% endif %}</a>
+    {% endfor %}{% endfor %}
+  </nav>
 </aside>
 <div class="main">
   <header class="topbar">
     <button class="btn btn-sm btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar"><i class="bi bi-list" aria-hidden="true"></i> Menu</button>
-    {% if nav.section %}<nav aria-label="Breadcrumb"><ol class="breadcrumb">
-      {% if nav.section.is_page %}<li class="breadcrumb-item active" aria-current="page">{{ nav.section.label }}</li>
-      {% else %}<li class="breadcrumb-item"><a href="{{ nav.section.url }}">{{ nav.section.label }}</a></li><li class="breadcrumb-item active" aria-current="page">{% block crumb %}{% endblock %}</li>{% endif %}
-    </ol></nav>{% endif %}
-    <div class="ms-auto d-flex align-items-center gap-3">
+    <img class="logo-small d-lg-none" src="{% static 'img/logo.png' %}" width="572" height="371" alt="AI A to Z">
+    {% if nav.section and not nav.section.is_page %}<nav aria-label="Breadcrumb"><ol class="breadcrumb">
+      <li class="breadcrumb-item"><a href="{{ nav.section.url }}">{{ nav.section.label }}</a></li><li class="breadcrumb-item active" aria-current="page">{% block crumb %}{% endblock %}</li>
+    </ol></nav>{% else %}<span class="muted small d-none d-lg-block">{% now "l, j F Y" %}</span>{% endif %}
+    <div class="ms-auto d-flex align-items-center gap-2 gap-sm-3">
       {% include "partials/bell.html" %}
       <div class="dropdown">
-        <button class="btn user-menu p-0 border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+        <button class="btn user-menu" type="button" data-bs-toggle="dropdown" aria-expanded="false">
           <span class="visually-hidden">Account menu<span class="d-md-none"> for {{ user.full_name }}</span></span><span class="avatar" aria-hidden="true">{{ user.initials }}</span>
-          <span class="d-none d-md-block">{{ user.full_name }}<small>{{ user.get_role_display }}</small></span>
-          <i class="bi bi-chevron-down small" aria-hidden="true"></i>
+          <span class="d-none d-md-block">{{ user.full_name }}<small>{% if user.is_employee %}{{ user.staff_id }}{% else %}{{ user.get_role_display }}{% endif %}</small></span>
+          <i class="bi bi-chevron-down d-none d-md-block" aria-hidden="true"></i>
         </button>
         <ul class="dropdown-menu dropdown-menu-end">
-          <li><a class="dropdown-item" href="{% url 'password_change' %}">Change password</a></li>
-          <li><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="dropdown-item">Sign out</button></form></li>
+          <li><a class="dropdown-item" href="{% url 'password_change' %}"><i class="bi bi-key" aria-hidden="true"></i>Change password</a></li>
+          <li><form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="dropdown-item"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>Sign out</button></form></li>
         </ul>
       </div>
     </div>
   </header>
-  <main class="content" id="main" tabindex="-1">
-    {% for message in messages %}
-      <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="{% if message.tags == 'success' %}status{% else %}alert{% endif %}"><span>{{ message }}</span><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close this message"></button></div>
-    {% endfor %}
+  <main class="content" id="main" tabindex="-1"><div class="inner">
+    {% include "partials/messages.html" %}
     {% block content %}{% endblock %}
-  </main>
+  </div></main>
 </div>
 <dialog class="confirm" id="confirm" aria-labelledby="confirm-text"><form method="dialog"><p class="mb-0" id="confirm-text"></p><div class="buttons"><button class="btn btn-outline-secondary" value="">Go back</button><button class="btn btn-primary" value="ok" id="confirm-ok">Continue</button></div></form></dialog>
 {% endblock %}

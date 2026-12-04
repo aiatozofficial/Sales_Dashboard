@@ -1,4 +1,35 @@
 (() => {
+  // From 992px only the content scrolls, not the page. So the browser needs help with two things: scrolling with the
+  // keyboard before anything has the focus, and returning to the same place with Back, Reload or a changed period.
+  const content = document.getElementById("main");
+  const scrolls = () => content && content.scrollHeight > content.clientHeight + 1 && getComputedStyle(content).overflowY === "auto";
+  document.addEventListener("keydown", (event) => {
+    if (document.activeElement !== document.body || event.ctrlKey || event.altKey || event.metaKey || !scrolls()) return;
+    const page = content.clientHeight * 0.9;
+    const step = { PageDown: page, PageUp: -page, " ": event.shiftKey ? -page : page, ArrowDown: 60, ArrowUp: -60, Home: -content.scrollHeight, End: content.scrollHeight }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    content.scrollBy({ top: step });
+  });
+  const place = { key: "place", path: location.pathname };
+  window.addEventListener("pagehide", () => {
+    if (content) sessionStorage.setItem(place.key, JSON.stringify({ url: location.href, path: place.path, y: content.scrollTop || window.scrollY, stay: Boolean(place.stay) }));
+  });
+  if (content) {
+    const last = JSON.parse(sessionStorage.getItem(place.key) || "null");
+    const places = JSON.parse(sessionStorage.getItem("places") || "{}");
+    if (last) places[last.url] = last.y;
+    const back = performance.getEntriesByType("navigation")[0]?.type !== "navigate";
+    const y = last?.stay && last.path === location.pathname ? last.y : back ? places[location.href] : 0;
+    // After the charts and fonts have taken their space
+    if (y) requestAnimationFrame(() => { if (scrolls()) content.scrollTop = y; else window.scrollTo(0, y); });
+    sessionStorage.setItem("places", JSON.stringify(Object.fromEntries(Object.entries(places).slice(-30))));
+  }
+  // Nothing of a person's work stays in the browser once they are signed out
+  if (document.querySelector(".signin")) { sessionStorage.clear(); localStorage.clear(); }
+  // Parts of a whole: as wide as their share
+  document.querySelectorAll("[data-grow]").forEach((part) => { part.style.flexGrow = part.dataset.grow; });
+
   // Ask before anything that is hard to undo. "{n} leads" and {employee} in the question are filled in from the form.
   const dialog = document.getElementById("confirm");
   let approved = null;
@@ -59,7 +90,11 @@
     if (event.target.name === "period") syncPeriod(form);
     if (form.matches("[data-auto-submit]") && !(event.target.name === "period" && event.target.value === "custom")) {
       const isDate = ["start", "end"].includes(event.target.name);
-      if (!isDate || (form.elements.start.value && form.elements.end.value)) form.requestSubmit();
+      if (!isDate || (form.elements.start.value && form.elements.end.value)) {
+        place.stay = true;
+        document.getElementById("loading")?.classList.add("htmx-request");
+        form.requestSubmit();
+      }
     }
   });
 
@@ -157,22 +192,13 @@
     if (link && location.search) link.search = location.search;
   });
 
-  // The employee menu has two entries for the follow-ups page. Keep the highlight right when its tabs change.
-  function syncFollowUpMenu() {
-    const items = document.querySelectorAll(".sidebar [data-show].item");
-    if (![...items].some((item) => item.pathname === location.pathname)) return;
-    const tab = new URLSearchParams(location.search).get("show");
-    items.forEach((item) => {
-      const active = item.dataset.show === (tab === "overdue" ? "today" : tab);
-      item.classList.toggle("active", active);
-      if (active) item.setAttribute("aria-current", "page");
-      else item.removeAttribute("aria-current");
-    });
-  }
-  document.addEventListener("htmx:pushedIntoHistory", syncFollowUpMenu);
-  document.addEventListener("htmx:historyRestore", syncFollowUpMenu);
-  // Bootstrap leaves an empty style attribute after an animation. The security policy would report it when Back restores the page.
-  document.addEventListener("htmx:beforeHistorySave", () => document.querySelectorAll('[style=""]').forEach((el) => el.removeAttribute("style")));
+  // Tabs scroll sideways on phones: the chosen one is always in view.
+  const syncTabs = () => document.querySelectorAll(".tabs").forEach((tabs) => {
+    const on = tabs.querySelector(".active");
+    if (on) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - 60;
+  });
+  syncTabs();
+  document.addEventListener("htmx:afterSettle", syncTabs);
 
   // Lists: show that they are loading, then tell screen readers what is shown.
   document.addEventListener("htmx:beforeRequest", (event) => {
@@ -209,7 +235,6 @@
   syncClear();
   syncTables();
   document.addEventListener("htmx:pushedIntoHistory", syncClear);
-  document.addEventListener("htmx:historyRestore", () => { syncClear(); syncTables(); });
   document.addEventListener("htmx:afterSettle", syncTables);
 
   // Activity form: offer only the outcomes that fit the chosen type.
