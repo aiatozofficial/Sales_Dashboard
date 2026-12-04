@@ -1,5 +1,4 @@
 from django.shortcuts import render
-from django.utils import timezone
 
 from accounts.models import User
 from accounts.permissions import admin_required, super_admin_required
@@ -8,31 +7,26 @@ from activities.models import FollowUp, LeadActivity
 from audit.models import AuditLog
 from config.web import paginate, render_results
 from leads.models import Lead
-from reports import charts, metrics
-from reports.periods import PeriodForm
+from reports import analytics, charts, metrics
+from reports.periods import PeriodForm, preset_period
 
 
 @admin_required
 def dashboard(request):
-    form = PeriodForm(request.GET)
-    period = form.get_period()
-    unit = metrics.automatic_unit(period)
-    statuses = metrics.status_breakdown(Lead.objects.all())
-    rows = [r for r in metrics.employee_metrics(period) if r["employee"].is_active or r["active_leads"] or r["interactions"]]
-    rows.sort(key=lambda r: (-r["converted"], -r["calls"], r["employee"].full_name))
-    employees = User.objects.employees()
+    """The situation now, recent results and the way to everything else. Details are on their own pages."""
+    month = preset_period("30d")
+    counts = metrics.status_counts(Lead.objects.all())
+    statuses = {}
+    for (_, status), n in counts.items():
+        statuses[status] = statuses.get(status, 0) + n
+    rows = [row for row in metrics.employee_metrics(month) if row["interactions"] or row["qualified"] or row["converted"]]
+    rows.sort(key=lambda row: (-row["converted"], -row["qualified"], -row["calls"], row["employee"].full_name))
+    follow_ups = FollowUp.objects.all()
     return render(request, "panel/dashboard.html", {
-        "form": form, "period": period,
-        # Right now
-        "people": {"total": employees.count(), "active": employees.active().count()},
-        "total_leads": sum(s["count"] for s in statuses), "active_leads": Lead.objects.open().count(),
-        "statuses": statuses, "largest": max(s["count"] for s in statuses),
-        "waiting": Lead.objects.unassigned().open().count(),
-        "upcoming": FollowUp.objects.pending().filter(due_at__gte=timezone.now()).select_related("lead", "employee")[:6],
-        "recent": LeadActivity.objects.select_related("lead", "performed_by")[:6],
-        # In the period (pending and overdue in "team" are always right now)
-        "team": metrics.team_metrics(period), "leads_added": metrics.pipeline(period)["received"], "rows": rows[:8],
-        "activity_chart": charts.activity_trend(metrics.trend(period, unit), unit),
+        "employees": User.objects.employees().count(), "total_leads": sum(statuses.values()), "active_leads": Lead.objects.open().count(),
+        "converted_leads": statuses.get("CONVERTED", 0), "pending": follow_ups.pending().count(), "overdue": follow_ups.overdue().count(),
+        "waiting": Lead.objects.unassigned().open().count(), "stages": charts.stages(statuses), "rows": rows[:4],
+        "activity": charts.overview_card(), "follow_ups": charts.card({**charts.follow_up_chart(month, over_time=False, views=["ring"]), "hint": month.label}),
     })
 
 
@@ -58,52 +52,9 @@ def follow_ups(request):
     })
 
 
-ANALYTICS_VIEWS = {"team": "Team overview", "employees": "Employee comparison", "trends": "Trends"}
-COMPARISON = {
-    "assigned": "Assigned", "active_leads": "Active now", "calls": "Calls", "connections": "Connected", "contacted": "Contacted",
-    "follow_ups_completed": "Follow-ups done", "pending": "Pending", "overdue": "Overdue", "qualified": "Qualified",
-    "converted": "Converted", "conversion_rate": "Conversion",
-}
-
-
 @admin_required
 def performance(request):
-    """Three views of the same figures: the team, the employees side by side, and the development over time."""
-    form = PeriodForm(request.GET)
-    period = form.get_period()
-    view = request.GET.get("view") if request.GET.get("view") in ANALYTICS_VIEWS else "team"
-    context = {"form": form, "period": period, "view": view, "views": ANALYTICS_VIEWS}
-    if view == "team":
-        unit = metrics.automatic_unit(period)
-        trend, pipeline = metrics.trend(period, unit), metrics.pipeline(period)
-        completion = metrics.follow_up_completion(period)
-        context.update(
-            team=metrics.team_metrics(period), pipeline=pipeline, follow_up_rate=metrics.follow_up_note(completion),
-            charts=[
-                charts.activity_trend(trend, unit), charts.results_trend(trend, unit), charts.follow_up_chart(completion),
-                charts.status_chart(pipeline["statuses"], "Leads received in this period, by current status"),
-            ],
-        )
-    elif view == "employees":
-        rows = metrics.employee_metrics(period)
-        people = charts.employee_charts([row for row in rows if row["employee"].is_active or row["interactions"]])
-        sort = request.GET.get("sort") if request.GET.get("sort") in COMPARISON else ""
-        if sort:
-            rows.sort(key=lambda row: row[sort], reverse=True)
-        context.update(
-            rows=rows, sort=sort, columns=COMPARISON, team=metrics.team_metrics(period),
-            charts=[people["calls"], people["conversion"], people["allocation"]],
-        )
-    else:
-        unit = request.GET.get("unit") if request.GET.get("unit") in metrics.TRUNCATE else metrics.automatic_unit(period)
-        employees, chosen = User.objects.employees(), request.GET.get("employee", "")
-        person = employees.filter(pk=chosen).first() if chosen.isdecimal() else None
-        trend = metrics.trend(period, unit, person)
-        context.update(
-            unit=unit, units=list(metrics.TRUNCATE), employees=employees, person=person, report_key=f"performance-{unit}",
-            page=paginate(request, trend[::-1], 31), charts=[charts.activity_trend(trend, unit), charts.results_trend(trend, unit)],
-        )
-    return render(request, "panel/performance.html", context)
+    return render(request, "panel/performance.html", analytics.build(request))
 
 
 @super_admin_required

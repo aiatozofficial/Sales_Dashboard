@@ -1,40 +1,25 @@
 {% extends "workspace/base.html" %}
 {% block title %}My overview{% endblock %}
 {% block content %}
-{% url 'workspace:leads' as leads_url %}{% url 'workspace:follow_ups' as follow_url %}
-<div class="page-head"><div><h1>Hello, {{ user.get_short_name }}</h1><span class="muted small">{% now "l, j F Y" %}</span></div><div class="actions">{% include "partials/period.html" with class="inline" %}</div></div>
-<div class="metric-groups split-4-2">
-  <section>
-    <div class="metrics-title"><h2>Right now</h2><span class="muted small">Not affected by the period</span></div>
-    <div class="metrics">
-      {% include "partials/metric.html" with label="My assigned leads" value=held.total url=leads_url %}
-      {% include "partials/metric.html" with label="New leads" value=held.by_status.NEW url=leads_url|add:"?status=NEW" %}
-      {% include "partials/metric.html" with label="Due later today" value=today_count url=follow_url|add:"?show=today" %}
-      {% include "partials/metric.html" with label="Overdue follow-ups" value=m.overdue alert=True url=follow_url|add:"?show=overdue" %}
-    </div>
-  </section>
-  <section>
-    <div class="metrics-title"><h2>In the period</h2><span class="muted small">{{ period }}</span></div>
-    <div class="metrics">
-      {% include "partials/metric.html" with label="Calls attempted" value=m.calls note=m.connect_rate|stringformat:"s%% connected" %}
-      {% include "partials/metric.html" with label="Converted leads" value=m.converted %}
-    </div>
-  </section>
+{% url 'workspace:leads' as leads_url %}{% url 'workspace:follow_ups' as follow_url %}{% url 'workspace:performance' as results_url %}
+<div class="page-head"><h1>Hello, {{ user.get_short_name }}</h1></div>
+<div class="sums">
+  {% include "partials/summary_card.html" with label="My leads" value=held.total icon="person-lines-fill" url=leads_url %}
+  {% include "partials/summary_card.html" with label="Today's follow-ups" value=today_count icon="calendar-check" tone="yellow" url=follow_url|add:"?show=today" %}
+  {% include "partials/summary_card.html" with label="Overdue follow-ups" value=m.overdue icon="exclamation-triangle" tone="red" url=follow_url|add:"?show=overdue" %}
+  {% include "partials/summary_card.html" with label="Calls in 30 days" value=m.calls icon="telephone" url=results_url|add:"?view=calls" %}
+  {% include "partials/summary_card.html" with label="Interested leads" value=held.by_status.INTERESTED icon="hand-thumbs-up" url=leads_url|add:"?status=INTERESTED" %}
+  {% include "partials/summary_card.html" with label="Converted leads" value=held.by_status.CONVERTED icon="trophy" tone="lime" url=leads_url|add:"?status=CONVERTED" %}
 </div>
-<div class="row g-3">
-  <div class="col-xl-8">
-    <section class="card mb-3">
-      <div class="card-head"><h2>Follow-ups to do</h2><span class="muted small">Overdue and due today</span>{% if due_count > due|length %}<a class="end small" href="{{ follow_url }}">First {{ due|length }} of {{ due_count }}. View all</a>{% endif %}</div>
-      {% include "partials/due_list.html" with rows=due %}
-    </section>
-    <section class="card">
-      <div class="card-head"><h2>My recent activity</h2><span class="muted small">Latest entries</span><a class="end small" href="{% url 'workspace:activity' %}">View all</a></div>
-      {% include "partials/activity_feed.html" with rows=recent %}
-    </section>
-  </div>
-  <div class="col-xl-4"><section class="card">
-    <div class="card-head"><h2>New leads to call</h2>{% if held.by_status.NEW %}<a class="end small" href="{{ leads_url }}?status=NEW">View all {{ held.by_status.NEW }}</a>{% endif %}</div>
-    {% if new_leads %}<div class="list-group list-group-flush">{% for lead in new_leads %}<a class="list-group-item list-group-item-action d-flex align-items-center gap-2 py-2" href="{% url 'workspace:lead_detail' lead.pk %}"><span class="clip"><span class="fw-semibold">{{ lead.customer_name }}</span><span class="muted small d-block">{{ lead.phone }}{% if lead.product %}, {{ lead.product }}{% endif %}</span></span><span class="status status-{{ lead.priority|lower }} ms-auto">{{ lead.get_priority_display }} priority</span></a>{% endfor %}</div>{% else %}<div class="empty"><i class="bi bi-check2-circle" aria-hidden="true"></i>No new leads waiting.</div>{% endif %}
-  </section></div>
+<div class="overview wide-first">
+  <section class="card w8">
+    <header class="card-head"><h2>Follow-ups to do</h2>{% if due_count > due|length %}<a class="end small" href="{{ follow_url }}">View all {{ due_count }}</a>{% endif %}</header>
+    {% include "partials/due_list.html" with rows=due %}
+  </section>
+  <section class="card w4">
+    <header class="card-head"><h2>New leads to call</h2>{% if held.by_status.NEW %}<a class="end small" href="{{ leads_url }}?status=NEW">View all {{ held.by_status.NEW }}</a>{% endif %}</header>
+    {% for lead in new_leads %}<div class="call-row"><div class="clip"><a class="fw-semibold" href="{% url 'workspace:lead_detail' lead.pk %}">{{ lead.customer_name }}</a><div class="muted small clip">{% if lead.priority == "HIGH" %}High priority{% if lead.product %}, {% endif %}{% endif %}{{ lead.product }}</div></div><a class="btn btn-sm btn-outline-secondary" href="{% url 'workspace:lead_detail' lead.pk %}#log" aria-label="Log call with {{ lead.customer_name }}">Log call</a></div>
+    {% empty %}<div class="empty"><i class="bi bi-check2-circle" aria-hidden="true"></i>No new leads waiting.</div>{% endfor %}
+  </section>
 </div>
 {% endblock %}

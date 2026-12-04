@@ -1,9 +1,9 @@
-<div class="metrics-title"><h2>In the period</h2><span class="muted small">{{ period }}</span></div>
+{# Results in the period. A share of nothing is unknown, not 0%. #}
 <div class="metrics">
   {% include "partials/metric.html" with label="Calls attempted" value=m.calls note=m.contacted|stringformat:"d leads contacted" %}
-  {% include "partials/metric.html" with label="Successful connections" value=m.connections note=m.connect_rate|stringformat:"s%% of calls" %}
+  {% if m.calls %}{% include "partials/metric.html" with label="Successful connections" value=m.connections note=m.connect_rate|stringformat:"s%% of calls" %}{% else %}{% include "partials/metric.html" with label="Successful connections" value=m.connections note="No calls yet" %}{% endif %}
   {% include "partials/metric.html" with label="Follow-ups completed" value=m.follow_ups_completed note=follow_up_rate %}
-  {% include "partials/metric.html" with label="Leads qualified" value=m.qualified %}
+  {% include "partials/metric.html" with label="Qualified leads" value=m.qualified %}
   {% include "partials/metric.html" with label="Converted leads" value=m.converted %}
-  {% include "partials/metric.html" with label="Conversion rate" value=m.conversion_rate suffix="%" note=m.assigned|stringformat:"d leads assigned" %}
+  {% if m.assigned %}{% include "partials/metric.html" with label="Conversion rate" value=m.conversion_rate suffix="%" note=m.assigned|stringformat:"d leads assigned" %}{% else %}{% include "partials/metric.html" with label="Conversion rate" value="–" note="No leads assigned" %}{% endif %}
 </div>

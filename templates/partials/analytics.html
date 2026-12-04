@@ -1,0 +1,12 @@
+{# The sections of the analytics page and the chosen one. Needs the context of reports/analytics.py. #}
+<nav class="tabs" aria-label="Sections">{% for key, label in sections.items %}<a class="{% if key == section %}active{% endif %}" {% if key == section %}aria-current="page"{% endif %} data-group-link href="{{ request.path }}{% querystring view=key chart=None compare=None sort=None %}">{{ label }}</a>{% endfor %}</nav>
+<form class="filters my-3" method="get" data-auto-submit>
+  <input type="hidden" name="view" value="{{ section }}"><input type="hidden" name="chart" value="{{ request.GET.chart }}"><input type="hidden" name="group" value="{{ unit }}">
+  {% if section == "employees" %}<input type="hidden" name="compare" value="{{ request.GET.compare }}"><input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+  {% if section == "statuses" and not own %}<input type="hidden" name="period" value="{{ form.period.value }}"><input type="hidden" name="start" value="{{ form.start.value|default_if_none:'' }}"><input type="hidden" name="end" value="{{ form.end.value|default_if_none:'' }}">
+  {% else %}{% include "partials/filter.html" with field=form.period %}{% include "partials/filter.html" with field=form.start custom=True %}{% include "partials/filter.html" with field=form.end custom=True %}{% endif %}
+  {% if employees is not None %}<div><label class="form-label" for="employee">Employee</label><select class="form-select" id="employee" name="employee"><option value="">All employees</option>{% for e in employees %}<option value="{{ e.pk }}" {% if e == person %}selected{% endif %}>{{ e }}{% if not e.is_active %} (inactive){% endif %}</option>{% endfor %}</select></div>
+  {% elif not own %}<input type="hidden" name="employee" value="{{ request.GET.employee }}">{% endif %}
+</form>
+{% if m %}{% include "partials/performance_metrics.html" %}{% endif %}
+{% if section == "employees" %}{% include "partials/chart.html" with class="tall mb-3" own_table="partials/employee_comparison.html" %}{% else %}{% include "partials/chart.html" with class="tall mb-3" %}{% endif %}

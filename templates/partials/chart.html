@@ -1,10 +1,6 @@
-<figure class="card chart-card {{ class }}" {% if not chart.empty %}data-chart{% endif %}>
-  <figcaption class="card-head">
-    <h2>{{ chart.title }}</h2>{% if chart.hint %}<span class="muted small">{{ chart.hint }}</span>{% endif %}
-    {% if not chart.empty %}<button type="button" class="btn btn-sm btn-link end p-0" data-table-toggle>View table</button>{% endif %}
-  </figcaption>
-  <div class="card-body">
-    {% if chart.empty %}<div class="empty"><i class="bi bi-bar-chart" aria-hidden="true"></i>Nothing recorded for this period yet.</div>
-    {% else %}<div class="chart-box"><canvas role="img" aria-label="{{ chart.title }}. Use the View table button for the figures."></canvas></div><div class="chart-table" hidden></div>{{ chart|json_script }}{% endif %}
-  </div>
-</figure>
+{# chart: a card from reports/charts.py. class: for its size. own_table: a template for the Table view, if the page has its own. #}
+<section class="card chart-card {{ class }}" data-chart>
+  <header class="card-head"><h2 data-title>{{ chart.charts.0.title }}</h2><span class="muted small" data-hint>{{ chart.charts.0.hint }}</span><div class="end" data-controls></div></header>
+  <div class="card-body"><div data-body><noscript>Charts need JavaScript. The same figures are in Reports.</noscript></div>{% if own_table %}<div data-own-table hidden>{% include own_table %}</div>{% endif %}</div>
+  {{ chart|json_script }}
+</section>

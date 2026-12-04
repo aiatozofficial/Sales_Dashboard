@@ -33,19 +33,20 @@ class OverviewTests(AppTestCase):
         self.assertEqual((response.context["due_count"], response.context["today_count"], response.context["m"]["overdue"]), (3, 1, 2))
         self.assertNotContains(response, leads[4].customer_name + "<")
 
-    def test_admin_period_changes_period_figures_but_not_current_ones(self):
-        leads = self.make_leads(3)
-        assign_leads([lead.pk for lead in leads], self.ann, actor=self.admin)
+    def test_admin_overview_shows_the_situation_now(self):
+        leads = self.make_leads(4)
+        assign_leads([lead.pk for lead in leads[:3]], self.ann, actor=self.admin)
         self.log(leads[0], self.ann, new_status="CONVERTED")
-        Lead.objects.filter(pk=leads[1].pk).update(created_at=timezone.now() - timedelta(days=60))
+        self.log(leads[1], self.ann, new_status="LOST")
+        self.follow_up(leads[2], self.ann, timezone.now() - timedelta(days=2))
         self.client.force_login(self.admin)
-        recent = self.client.get(reverse("panel:dashboard"), {"period": "30d"}).context
-        everything = self.client.get(reverse("panel:dashboard"), {"period": "all"}).context
-        older = self.client.get(reverse("panel:dashboard"), {"period": "last_month"}).context
-        self.assertEqual((recent["leads_added"], everything["leads_added"]), (2, 3))
-        self.assertEqual((recent["team"]["converted"], older["team"]["converted"]), (1, 0))
-        for context in (recent, everything, older):
-            self.assertEqual((context["total_leads"], context["active_leads"], context["people"]["total"]), (3, 2, 2))
+        context = self.client.get(reverse("panel:dashboard")).context
+        self.assertEqual([context[k] for k in ("employees", "total_leads", "active_leads", "converted_leads", "pending", "overdue", "waiting")], [2, 4, 2, 1, 1, 1, 1])
+        self.assertEqual({s["name"]: s["count"] for s in context["stages"]}, {"New": 2, "In progress": 0, "Qualified": 0, "Converted": 1, "Closed without sale": 1})
+        self.assertEqual([row["employee"] for row in context["rows"]], [self.ann])
+        for stage in context["stages"]:  # every stage opens exactly the leads it counted
+            page = self.client.get(reverse("panel:leads"), {"status": stage["key"]}).context["page"]
+            self.assertEqual(page.paginator.count, stage["count"], stage["name"])
 
     def test_settings_offers_super_admin_pages_only_to_super_admins(self):
         for user, shown in ((self.owner, True), (self.admin, False)):

@@ -11,10 +11,10 @@ from audit.services import record
 from config.web import paginate, render_results
 from leads.forms import LeadFilterForm
 from leads.models import Lead
-from reports import charts, metrics
+from reports import analytics, metrics
 from reports.catalog import PERSONAL_DESCRIPTIONS, PERSONAL_REPORTS, REPORTS, Filters
 from reports.exporters import FORMATS, TooManyRows, export
-from reports.periods import PeriodForm
+from reports.periods import PeriodForm, preset_period
 
 
 def _my_leads(request):
@@ -27,15 +27,12 @@ def _my_follow_ups(request):
 
 @employee_required
 def dashboard(request):
-    form = PeriodForm(request.GET)
-    period = form.get_period()
     mine = _my_follow_ups(request).select_related("lead")
     due = mine.overdue() | mine.due_today()  # a follow-up missed earlier today is in both, but listed once
     return render(request, "workspace/dashboard.html", {
-        "form": form, "period": period, "held": metrics.held_leads(request.user), "m": metrics.one_employee_metrics(request.user, period),
-        "due": due.order_by("due_at")[:10], "due_count": due.count(), "today_count": mine.later_today().count(),
-        "new_leads": _my_leads(request).filter(status="NEW")[:8],
-        "recent": LeadActivity.objects.filter(performed_by=request.user).select_related("lead", "performed_by")[:6],
+        "held": metrics.held_leads(request.user), "m": metrics.one_employee_metrics(request.user, preset_period("30d")),
+        "due": due.order_by("due_at")[:6], "due_count": due.count(), "today_count": mine.later_today().count(),
+        "new_leads": _my_leads(request).filter(status="NEW")[:6],
     })
 
 
@@ -75,20 +72,7 @@ def activity(request):
 
 @employee_required
 def performance(request):
-    form = PeriodForm(request.GET)
-    period = form.get_period()
-    unit = metrics.automatic_unit(period)
-    trend = metrics.trend(period, unit, request.user)
-    completion = metrics.follow_up_completion(period, request.user)
-    return render(request, "workspace/performance.html", {
-        "form": form, "period": period, "m": metrics.one_employee_metrics(request.user, period),
-        "follow_up_rate": metrics.follow_up_note(completion),
-        "charts": [
-            charts.activity_trend(trend, unit), charts.results_trend(trend, unit),
-            charts.follow_up_chart(completion),
-            charts.status_chart(metrics.held_leads(request.user)["statuses"], "Your leads right now"),
-        ],
-    })
+    return render(request, "workspace/performance.html", analytics.build(request, own=request.user))
 
 
 @employee_required

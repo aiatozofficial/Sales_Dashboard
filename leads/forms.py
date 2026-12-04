@@ -7,7 +7,7 @@ from accounts.forms import DateInput, StyledFormMixin
 from accounts.models import User
 
 from .importing import IMPORT_FIELDS
-from .models import CLOSED_STATUSES, Lead, LeadImportBatch, LeadStatus, Priority
+from .models import CLOSED_STATUSES, STAGES, Lead, LeadImportBatch, LeadStatus, Priority
 from .validation import phone_key
 
 
@@ -42,7 +42,9 @@ class LeadFilterForm(StyledFormMixin, forms.Form):
     """Search and filters of the lead lists. Invalid values are ignored rather than shown as errors."""
 
     q = forms.CharField(required=False, label="Search", widget=forms.TextInput(attrs={"type": "search", "placeholder": "Name, phone, email, company or lead ID"}))
-    status = forms.ChoiceField(required=False, choices=[("", "All statuses"), ("OPEN", "All open"), *LeadStatus.choices])
+    status = forms.ChoiceField(required=False, choices=[
+        ("", "All statuses"), ("OPEN", "All open"), *((key, f"{name} (all)") for key, name, codes in STAGES if len(codes) > 1), *LeadStatus.choices,
+    ])
     priority = forms.ChoiceField(required=False, choices=[("", "All priorities"), *Priority.choices])
     source = forms.ChoiceField(required=False)
     employee = forms.ChoiceField(required=False)
@@ -77,7 +79,7 @@ class LeadFilterForm(StyledFormMixin, forms.Form):
         if data.get("status") == "OPEN":
             leads = leads.open()
         elif data.get("status"):
-            leads = leads.filter(status=data["status"])
+            leads = leads.filter(status__in=next((codes for key, _, codes in STAGES if key == data["status"]), [data["status"]]))
         for name in ("priority", "source"):
             if data.get(name):
                 leads = leads.filter(**{name: data[name]})

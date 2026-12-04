@@ -1,0 +1,1 @@
+{% if f.is_overdue %}<span class="status status-overdue">Overdue</span>{% elif f.is_due_today %}<span class="status status-upcoming">Today</span>{% elif f.status == "PENDING" %}<span class="status status-upcoming">Upcoming</span>{% else %}<span class="status status-completed">Completed</span>{% endif %}

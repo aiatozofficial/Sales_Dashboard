@@ -1,52 +1,35 @@
 {% extends "panel/base.html" %}
+{% load humanize %}
 {% block title %}Overview{% endblock %}
 {% block content %}
-{% url 'panel:leads' as leads_url %}{% url 'panel:follow_ups' as follow_url %}{% url 'panel:employees' as people_url %}
-<div class="page-head"><div><h1>Overview</h1><span class="muted small">{% now "l, j F Y" %}</span></div><div class="actions">{% include "partials/period.html" with class="inline" %}</div></div>
-{% if waiting %}<div class="notice"><i class="bi bi-inbox" aria-hidden="true"></i><strong>{{ waiting }} lead{{ waiting|pluralize }} waiting for an owner</strong><a class="btn btn-sm btn-primary end" href="{% url 'panel:distribution' %}">Distribute</a></div>{% endif %}
-
-<div class="metric-groups split-5-3">
-  <section>
-    <div class="metrics-title"><h2>Right now</h2><span class="muted small">Not affected by the period</span></div>
-    <div class="metrics">
-      {% include "partials/metric.html" with label="Total employees" value=people.total note=people.active|stringformat:"d active" url=people_url %}
-      {% include "partials/metric.html" with label="Total leads" value=total_leads url=leads_url %}
-      {% include "partials/metric.html" with label="Active leads" value=active_leads url=leads_url|add:"?status=OPEN" %}
-      {% include "partials/metric.html" with label="Pending follow-ups" value=team.pending url=follow_url %}
-      {% include "partials/metric.html" with label="Overdue follow-ups" value=team.overdue alert=True url=follow_url|add:"?show=overdue" %}
-    </div>
-  </section>
-  <section>
-    <div class="metrics-title"><h2>In the period</h2><span class="muted small">{{ period }}</span></div>
-    <div class="metrics">
-      {% include "partials/metric.html" with label="Leads added" value=leads_added %}
-      {% include "partials/metric.html" with label="Converted leads" value=team.converted %}
-      {% include "partials/metric.html" with label="Calls attempted" value=team.calls note=team.connect_rate|stringformat:"s%% connected" %}
-    </div>
-  </section>
+{% url 'panel:leads' as leads_url %}{% url 'panel:follow_ups' as follow_url %}{% url 'panel:employees' as people_url %}{% url 'panel:performance' as analytics_url %}
+<div class="page-head"><h1>Overview</h1><div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload" aria-hidden="true"></i> Import leads</a><a class="btn btn-primary" href="{% url 'panel:lead_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add lead</a></div></div>
+<div class="sums">
+  {% include "partials/summary_card.html" with label="Employees" value=employees icon="people" url=people_url %}
+  {% include "partials/summary_card.html" with label="Total leads" value=total_leads icon="person-lines-fill" url=leads_url %}
+  {% include "partials/summary_card.html" with label="Active leads" value=active_leads icon="activity" url=leads_url|add:"?status=OPEN" %}
+  {% include "partials/summary_card.html" with label="Converted leads" value=converted_leads icon="trophy" tone="lime" url=leads_url|add:"?status=CONVERTED" %}
+  {% include "partials/summary_card.html" with label="Pending follow-ups" value=pending icon="calendar-check" tone="yellow" url=follow_url|add:"?show=pending" %}
+  {% include "partials/summary_card.html" with label="Overdue follow-ups" value=overdue icon="exclamation-triangle" tone="red" url=follow_url|add:"?show=overdue" %}
 </div>
-
-<div class="row g-3">
-  <div class="col-xl-8">{% include "partials/chart.html" with chart=activity_chart class="h-100" %}</div>
-  <div class="col-xl-4"><section class="card h-100"><div class="card-head"><h2>Lead status distribution</h2><span class="muted small">All leads, right now</span></div>{% include "partials/status_breakdown.html" %}</section></div>
-
-  <div class="col-xl-8"><section class="card h-100">
-    <div class="card-head"><h2>Employee performance</h2><span class="muted small">{{ period }}</span><a class="end small" href="{% url 'panel:performance' %}{% querystring %}">Full comparison</a></div>
-    {% if rows %}<div class="table-responsive"><table class="table">
-      <thead><tr><th>Employee</th><th class="num">Calls</th><th class="num">Connected</th><th class="num">Converted</th><th class="num">Active leads now</th><th class="num">Overdue now</th></tr></thead>
-      <tbody>{% for r in rows %}<tr><td><a class="fw-semibold" href="{% url 'panel:employee_detail' r.employee.pk %}{% querystring %}">{{ r.employee }}</a></td><td class="num">{{ r.calls }}</td><td class="num">{{ r.connections }}</td><td class="num">{{ r.converted }}</td><td class="num">{{ r.active_leads }}</td><td class="num {% if r.overdue %}late{% endif %}">{{ r.overdue }}</td></tr>{% endfor %}</tbody>
-    </table></div>{% else %}<div class="empty"><i class="bi bi-people" aria-hidden="true"></i>No employees yet. <a href="{% url 'panel:employee_create' %}">Add one</a></div>{% endif %}
-  </section></div>
-  <div class="col-xl-4"><section class="card h-100">
-    <div class="card-head"><h2>Upcoming follow-ups</h2><a class="end small" href="{{ follow_url }}">View all</a></div>
-    {% if upcoming %}<div class="list-group list-group-flush">{% for f in upcoming %}<a class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-2" href="{% url 'panel:lead_detail' f.lead_id %}"><span class="clip"><span class="fw-semibold">{{ f.lead.customer_name }}</span><span class="muted small d-block">{{ f.employee }}</span></span><span class="muted small nowrap ms-auto">{{ f.due_at|date:"d M, g:i A" }}</span></a>{% endfor %}</div>
-    {% else %}<div class="empty"><i class="bi bi-calendar-check" aria-hidden="true"></i>Nothing scheduled.</div>{% endif %}
-  </section></div>
-
-  <div class="col-12"><section class="card">
-    <div class="card-head"><h2>Recent sales activity</h2><span class="muted small">Latest entries</span><a class="end small" href="{% url 'panel:activity' %}">View all</a></div>
-    {% include "partials/activity_feed.html" with rows=recent show_employee=True %}
-  </section></div>
+<div class="overview">
+  {% include "partials/chart.html" with chart=activity class="w8" %}
+  {% include "partials/chart.html" with chart=follow_ups class="w4" %}
+  <section class="card w6">
+    <header class="card-head"><h2>Lead stages</h2><a class="end small" href="{{ analytics_url }}?view=statuses">All statuses</a></header>
+    <div class="card-body">
+      {% if total_leads %}<div class="stack-bar">{% for s in stages %}{% if s.count %}<a href="{{ leads_url }}?status={{ s.key }}" data-color="{{ s.color }}" data-grow="{{ s.count }}" aria-label="{{ s.name }}: {{ s.count }} leads" title="{{ s.name }}: {{ s.count }}"></a>{% endif %}{% endfor %}</div>{% endif %}
+      <ul class="parts">{% for s in stages %}<li><a class="key" data-color="{{ s.color }}" href="{{ leads_url }}?status={{ s.key }}">{{ s.name }}</a><b>{{ s.count|intcomma }}</b></li>{% endfor %}
+        {% if waiting %}<li class="apart"><span>{{ waiting|intcomma }} lead{{ waiting|pluralize }} waiting for an owner</span><a class="btn btn-sm btn-outline-primary ms-auto" href="{% url 'panel:distribution' %}">Distribute</a></li>{% endif %}</ul>
+    </div>
+  </section>
+  <section class="card w6">
+    <header class="card-head"><h2>Top employees</h2><span class="muted small">Last 30 days</span><a class="end small" href="{{ analytics_url }}?view=employees">Compare all</a></header>
+    {% if rows %}<table class="table">
+      <thead><tr><th>Employee</th><th class="num">Calls</th><th class="num">Qualified</th><th class="num">Converted</th></tr></thead>
+      <tbody>{% for r in rows %}<tr><td><a href="{% url 'panel:employee_detail' r.employee.pk %}">{{ r.employee }}</a></td><td class="num">{{ r.calls }}</td><td class="num">{{ r.qualified }}</td><td class="num">{{ r.converted }}</td></tr>{% endfor %}</tbody>
+    </table>{% else %}<div class="empty"><i class="bi bi-people" aria-hidden="true"></i>{% if employees %}No results in the last 30 days.{% else %}No employees yet. <a href="{% url 'panel:employee_create' %}">Add one</a>{% endif %}</div>{% endif %}
+  </section>
 </div>
 {% endblock %}
 {% block scripts %}{% include "partials/chart_scripts.html" %}{% endblock %}

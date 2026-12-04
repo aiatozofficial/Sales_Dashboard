@@ -1,0 +1,1 @@
+{% load humanize %}<a class="sum {% if tone == 'red' and not value %}{% else %}{{ tone }}{% endif %}" href="{{ url }}"><span>{{ label }}</span><b>{{ value|intcomma }}</b><i class="bi bi-{{ icon }}" aria-hidden="true"></i></a>

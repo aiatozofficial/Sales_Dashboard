@@ -145,17 +145,12 @@ class AnalyticsTests(ModuleTestCase):
         self.log(two, self.bob)
         self.log(three, self.bob)
 
-    def test_views_and_sorting(self):
-        self.assertEqual(self.open("panel:performance", view="nonsense").context["view"], "team")
+    def test_sections_and_sorting(self):
+        self.assertEqual(self.open("panel:performance", view="nonsense").context["section"], "team")
+        self.assertEqual(self.open("panel:performance", view="trends").context["section"], "calls")  # an old address
         for sort, names in (("", ["Ann", "Bob"]), ("calls", ["Bob", "Ann"]), ("password", ["Ann", "Bob"])):
             response = self.open("panel:performance", view="employees", sort=sort)
             self.assertEqual([row["employee"].full_name for row in response.context["rows"]], names)
-
-    def test_trends_by_unit_and_employee(self):
-        for unit in ("day", "week", "month"):
-            for person, calls in (("", 3), (self.bob.pk, 2)):
-                context = self.open("panel:performance", view="trends", unit=unit, employee=person, period="30d").context
-                self.assertEqual((context["unit"], sum(row["calls"] for row in context["page"].paginator.object_list)), (unit, calls))
 
     def test_conversion_rate_says_what_it_is_based_on(self):
         self.assertContains(self.open("workspace:performance", user=self.bob), "2 leads assigned")

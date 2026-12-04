@@ -14,7 +14,7 @@ Definitions
 from collections import defaultdict
 from datetime import timedelta
 
-from django.db.models import Count, Exists, F, OuterRef, Q
+from django.db.models import Count, Exists, F, Min, OuterRef, Q
 from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
 from django.utils import timezone
 
@@ -155,10 +155,9 @@ def held_leads(user):
     }
 
 
-def status_breakdown(leads):
-    """How many of these leads are in each status right now, including empty statuses."""
-    counts = dict(leads.order_by().values_list("status").annotate(Count("pk")))
-    return [{"status": s.value, "label": s.label, "count": counts.get(s.value, 0)} for s in LeadStatus]
+def activity_results(period):
+    """Only the calls and results of the whole team."""
+    return LeadActivity.objects.filter(period.q("interaction_at")).aggregate(**_activity_counts(), **_result_counts())
 
 
 def activity_totals(activities):
@@ -168,7 +167,19 @@ def activity_totals(activities):
 
 def follow_up_note(completion):
     due = completion["done"] + completion["missed"]
-    return f"{completion['rate']}% of {due} due" if due else ""
+    return f"{completion['done']} of {due} due ({completion['rate']}%)" if due else ""
+
+
+def status_counts(leads):
+    """{(owner, status): number of leads} right now. Leads without an owner have None."""
+    return {(owner, status): n for owner, status, n in leads.order_by().values_list("assigned_to", "status").annotate(Count("pk"))}
+
+
+def first_activity_day(employee=None):
+    """The day records begin. Charts don't start earlier, because nothing is known about the time before."""
+    activities = LeadActivity.objects.filter(performed_by=employee) if employee else LeadActivity.objects
+    first = activities.aggregate(first=Min("interaction_at"))["first"]
+    return timezone.localdate(first) if first else None
 
 
 # --- Trends ---------------------------------------------------------------
@@ -199,8 +210,8 @@ def automatic_unit(period):
     return "day" if days <= 45 else "week" if days <= 200 else "month"
 
 
-def trend(period, unit, employee=None):
-    """Activity per day, week or month, with empty buckets filled in. Oldest first."""
+def trend(period, unit, employee=None, brief=False):
+    """Activity per day, week or month, with empty buckets filled in. Oldest first. brief: only calls and results."""
     rows = defaultdict(lambda: dict.fromkeys(
         ["assigned", "calls", "connections", "interactions", "contacted", "follow_ups_completed", "qualified", "converted"], 0
     ))
@@ -214,10 +225,11 @@ def trend(period, unit, employee=None):
     def owned(queryset, field):
         return queryset.filter(**{field: employee}) if employee else queryset
 
-    merge(owned(LeadAssignment.objects, "employee"), "assigned_at", {"assigned": Count("lead", distinct=True)})
     merge(owned(LeadActivity.objects, "performed_by"), "interaction_at", _activity_counts())
     merge(owned(LeadActivity.objects, "lead_owner"), "interaction_at", _result_counts())
-    merge(owned(FollowUp.objects.completed(), "employee"), "closed_at", {"follow_ups_completed": Count("pk")})
+    if not brief:
+        merge(owned(LeadAssignment.objects, "employee"), "assigned_at", {"assigned": Count("lead", distinct=True)})
+        merge(owned(FollowUp.objects.completed(), "employee"), "closed_at", {"follow_ups_completed": Count("pk")})
 
     if period.start is None and not rows:
         return []
@@ -231,18 +243,59 @@ def trend(period, unit, employee=None):
     return result
 
 
-def follow_up_completion(period, employee=None):
-    """What became of the follow-ups that fell due in the period (up to now)."""
-    due = FollowUp.objects.filter(period.q("due_at"))
-    if employee:
-        due = due.filter(employee=employee)
-    now = timezone.now()
+# --- What became of the follow-ups ------------------------------------------
+
+
+def _outcome_counts():
     done = Q(status=FollowUp.Status.COMPLETED)
-    counts = due.aggregate(
-        on_time=Count("pk", filter=done & Q(closed_at__date__lte=F("due_at__date"))),
-        done=Count("pk", filter=done),
-        missed=Count("pk", filter=Q(status=FollowUp.Status.PENDING, due_at__lt=now)),
-    )
+    return {
+        "on_time": Count("pk", filter=done & Q(closed_at__date__lte=F("due_at__date"))),
+        "done": Count("pk", filter=done),
+        "missed": Count("pk", filter=Q(status=FollowUp.Status.PENDING, due_at__lt=timezone.now())),
+    }
+
+
+def _with_rate(counts):
     counts["late"] = counts["done"] - counts["on_time"]
     counts["rate"] = percent(counts["done"], counts["done"] + counts["missed"])
     return counts
+
+
+def _due_in(period, employee=None):
+    due = FollowUp.objects.filter(period.q("due_at"))
+    return due.filter(employee=employee) if employee else due
+
+
+def follow_ups_not_due(employee=None):
+    """Pending follow-ups whose time has not come yet."""
+    pending = FollowUp.objects.pending().filter(due_at__gte=timezone.now())
+    return (pending.filter(employee=employee) if employee else pending).count()
+
+
+def follow_up_completion(period, employee=None):
+    """What became of the follow-ups that fell due in the period (up to now)."""
+    return _with_rate(_due_in(period, employee).aggregate(**_outcome_counts()))
+
+
+def follow_up_completion_by_employee(period):
+    """The same for each employee: {employee pk: counts}."""
+    rows = _due_in(period).order_by().values("employee").annotate(**_outcome_counts())
+    return {row.pop("employee"): _with_rate(row) for row in rows}
+
+
+def follow_up_trend(period, unit, employee=None):
+    """The same per day, week or month in which the follow-ups were due. Oldest first, empty ones filled in."""
+    found = {}
+    for row in _due_in(period, employee).order_by().annotate(bucket=TRUNCATE[unit]("due_at")).values("bucket").annotate(**_outcome_counts()):
+        bucket = row.pop("bucket")
+        if row["done"] or row["missed"]:
+            found[bucket.date() if hasattr(bucket, "date") else bucket] = row
+    if not found:
+        return []
+    today = timezone.localdate()
+    day, last = bucket_start(period.start, unit) if period.start else min(found), max(min(period.end or today, today), *found)
+    rows = []
+    while day <= last:
+        rows.append({"start": day, **_with_rate(found.get(day) or {"on_time": 0, "done": 0, "missed": 0})})
+        day = next_bucket(day, unit)
+    return rows

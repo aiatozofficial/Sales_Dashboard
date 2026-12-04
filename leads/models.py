@@ -21,6 +21,16 @@ class LeadStatus(models.TextChoices):
 CLOSED_STATUSES = [LeadStatus.CONVERTED, LeadStatus.NOT_INTERESTED, LeadStatus.INVALID, LeadStatus.LOST]
 
 
+# The ten statuses in five stages, for short summaries and the lead filter. A stage with one status has that status's code.
+STAGES = [
+    ("NEW", "New", [LeadStatus.NEW]),
+    ("IN_PROGRESS", "In progress", [LeadStatus.CALL_ATTEMPTED, LeadStatus.CONNECTED, LeadStatus.INTERESTED, LeadStatus.FOLLOW_UP]),
+    ("QUALIFIED", "Qualified", [LeadStatus.QUALIFIED]),
+    ("CONVERTED", "Converted", [LeadStatus.CONVERTED]),
+    ("CLOSED", "Closed without sale", [LeadStatus.NOT_INTERESTED, LeadStatus.INVALID, LeadStatus.LOST]),
+]
+
+
 class Priority(models.TextChoices):
     HIGH = "HIGH", "High"
     MEDIUM = "MEDIUM", "Medium"

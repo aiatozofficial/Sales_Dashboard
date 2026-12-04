@@ -67,17 +67,15 @@ def employee_detail(request, pk):
     user = get_object_or_404(User.objects.employees().select_related("profile"), pk=pk)
     form = PeriodForm(request.GET)
     period = form.get_period()
-    unit = metrics.automatic_unit(period)
-    held = metrics.held_leads(user)
-    trend = metrics.trend(period, unit, user)
-    completion = metrics.follow_up_completion(period, user)
+    held, m = metrics.held_leads(user), metrics.one_employee_metrics(user, period)
+    activity, unit = charts.activity_charts(period, m, user), metrics.automatic_unit(period)
     return render(request, "panel/employee_detail.html", {
-        "person": user, "form": form, "period": period, "held": held, "m": metrics.one_employee_metrics(user, period),
-        "follow_up_rate": metrics.follow_up_note(completion),
+        "person": user, "form": form, "period": period, "held": held, "m": m,
+        "follow_up_rate": metrics.follow_up_note(metrics.follow_up_completion(period, user)),
         "charts": [
-            charts.activity_trend(trend, unit), charts.results_trend(trend, unit),
-            charts.status_chart(held["statuses"], "Leads held now"),
-            charts.follow_up_chart(completion),
+            charts.card(activity["calls"], unit=unit), charts.card(activity["conversions"], unit=unit),
+            charts.card(charts.lead_status_chart(Lead.objects.filter(assigned_to=user), request.user, user)),
+            charts.card(charts.follow_up_chart(period, user)),
         ],
         "recent": LeadActivity.objects.filter(performed_by=user).select_related("lead", "performed_by")[:10],
         "leads": Lead.objects.filter(assigned_to=user).open().with_next_follow_up()[:10],
