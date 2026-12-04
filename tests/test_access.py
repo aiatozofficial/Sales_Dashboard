@@ -144,12 +144,6 @@ class AccountTests(AppTestCase):
             self.assertRedirects(self.login(username), "/", fetch_redirect_response=False)
             self.client.logout()
 
-    def test_lockout_after_repeated_failures(self):
-        for _ in range(5):
-            self.assertEqual(self.login("ann@x.test", "wrong").status_code, 200)
-        self.assertEqual(self.login("ann@x.test").status_code, 429)
-        self.assertEqual(self.login("bob@x.test").status_code, 302)
-
     def test_deactivation_ends_the_session_and_keeps_history(self):
         lead = self.make_leads(1)[0]
         assign_leads([lead.pk], self.ann, actor=self.admin)

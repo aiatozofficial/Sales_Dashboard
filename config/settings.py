@@ -56,6 +56,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     # Every view needs a login unless it is explicitly marked otherwise.
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
+    "accounts.middleware.PrivatePagesMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "accounts.middleware.ForcePasswordChangeMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
@@ -105,7 +106,8 @@ LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "home"
 LOGOUT_REDIRECT_URL = "login"
 PASSWORD_RESET_TIMEOUT = 60 * 60 * 24 * 3  # how long a password setup link works
-LOGIN_MAX_FAILURES = 5
+LOGIN_MAX_FAILURES = 5  # for one account, from one address
+LOGIN_MAX_FAILURES_PER_ADDRESS = 40  # for any accounts; an office usually shares one address
 LOGIN_LOCKOUT_SECONDS = 15 * 60
 
 LANGUAGE_CODE = "en"

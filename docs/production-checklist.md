@@ -107,7 +107,7 @@ Do not set `HTTPS_ONLY=off` in production.
 - [ ] Start it with `python -m waitress --listen=127.0.0.1:8000 config.wsgi:application`. Use this form: Windows may block
       `waitress-serve.exe`.
 - [ ] It runs as a service or scheduled task, under an account without administrator rights, and returns after a restart.
-- [ ] Only **one** process runs. The sign-in lockout counter is held in its memory and starts again at zero after a restart.
+- [ ] The server's clock is right. Sign-in protection, setup links and follow-ups depend on it.
 
 **HTTPS and proxy** (Caddy, nginx or IIS)
 

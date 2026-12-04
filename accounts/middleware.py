@@ -1,6 +1,7 @@
 from django.http import HttpResponse
 from django.shortcuts import redirect
 from django.urls import reverse
+from django.utils.cache import patch_cache_control
 
 
 class HtmxRedirectMiddleware:
@@ -18,6 +19,20 @@ class HtmxRedirectMiddleware:
             replacement = HttpResponse(headers={"HX-Redirect": response["Location"]})
             replacement.cookies = response.cookies
             return replacement
+        return response
+
+
+class PrivatePagesMiddleware:
+    """Keep customer data out of every browser and proxy cache, so Back shows nothing after signing out."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        signed_in = request.user.is_authenticated
+        response = self.get_response(request)
+        if signed_in:
+            patch_cache_control(response, private=True, no_store=True)
         return response
 
 

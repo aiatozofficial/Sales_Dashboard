@@ -1,12 +1,11 @@
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import views as auth_views
-from django.core.cache import cache
 from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 
-from audit.services import client_ip, record
+from audit.services import record
 
+from . import throttle
 from .forms import LoginForm, StyledPasswordChangeForm, StyledSetPasswordForm
 
 
@@ -20,34 +19,24 @@ def reminders(request):
 
 
 class LoginView(auth_views.LoginView):
-    """Login with a lockout after repeated failures for the same account from the same address."""
+    """Signing in, with a pause after repeated failures (accounts/throttle.py)."""
 
     template_name = "accounts/login.html"
     authentication_form = LoginForm
     redirect_authenticated_user = True
 
-    def _key(self):
-        username = self.request.POST.get("username", "").strip().lower()[:254]
-        return f"login-failures:{client_ip(self.request)}:{hash(username)}"
-
     def post(self, request, *args, **kwargs):
-        if cache.get(self._key(), 0) >= settings.LOGIN_MAX_FAILURES:
-            form = self.get_form_class()(request)
-            return self.render_to_response(self.get_context_data(form=form, locked=True), status=429)
+        if throttle.is_blocked(request, request.POST.get("username", "")):
+            return self.render_to_response(self.get_context_data(form=self.get_form_class()(request), locked=True), status=429)
         return super().post(request, *args, **kwargs)
 
     def form_valid(self, form):
-        cache.delete(self._key())
         response = super().form_valid(form)
-        record(self.request.user, "auth.login", self.request.user, "Signed in", request=self.request)
+        throttle.record_success(self.request, self.request.user)
         return response
 
     def form_invalid(self, form):
-        key = self._key()
-        cache.add(key, 0, settings.LOGIN_LOCKOUT_SECONDS)
-        cache.incr(key)
-        username = self.request.POST.get("username", "")[:100]
-        record(None, "auth.login_failed", None, f"Failed sign-in for “{username}”", request=self.request)
+        throttle.record_failure(self.request, self.request.POST.get("username", ""))
         return super().form_invalid(form)
 
 

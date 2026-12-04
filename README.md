@@ -45,8 +45,7 @@ done yet**. In short:
 5. Schedule `python manage.py backup_database --dir D:\backups` daily (Windows Task Scheduler). It uses `pg_dump`,
    keeps the latest 30 files, and can be restored with `pg_restore`. Keep a copy on another machine.
 
-Run one waitress process: the sign-in lockout counter is kept in that process's memory. To run several, configure a
-shared Django cache first.
+Sign-in failures are counted from the audit log, so the protection also works after a restart and with several processes.
 
 ## Where things are
 
