@@ -1,7 +1,7 @@
 {% extends "workspace/base.html" %}
 {% block title %}My performance{% endblock %}
 {% block content %}
-<div class="page-head"><h1>My performance</h1><div class="actions">{% include "partials/period.html" %}</div></div>
+<div class="page-head"><h1>My performance</h1><div class="actions">{% include "partials/period.html" with class="inline" %}</div></div>
 {% include "partials/performance_metrics.html" %}
 <div class="metrics-title"><h2>Right now</h2></div>
 <div class="metrics">

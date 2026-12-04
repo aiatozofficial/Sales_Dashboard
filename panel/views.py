@@ -40,7 +40,9 @@ def dashboard(request):
 def activity(request):
     form = ActivityFilterForm(request.GET, user=request.user)
     rows = form.apply(LeadActivity.objects.select_related("lead", "performed_by"))
-    return render_results(request, "panel/activity.html", {"form": form, "page": paginate(request, rows, 40)})
+    return render_results(request, "panel/activity.html", {
+        "form": form, "page": paginate(request, rows), "totals": metrics.activity_totals(rows),
+    })
 
 
 @admin_required
@@ -56,23 +58,52 @@ def follow_ups(request):
     })
 
 
+ANALYTICS_VIEWS = {"team": "Team overview", "employees": "Employee comparison", "trends": "Trends"}
+COMPARISON = {
+    "assigned": "Assigned", "active_leads": "Active now", "calls": "Calls", "connections": "Connected", "contacted": "Contacted",
+    "follow_ups_completed": "Follow-ups done", "pending": "Pending", "overdue": "Overdue", "qualified": "Qualified",
+    "converted": "Converted", "conversion_rate": "Conversion",
+}
+
+
 @admin_required
 def performance(request):
+    """Three views of the same figures: the team, the employees side by side, and the development over time."""
     form = PeriodForm(request.GET)
     period = form.get_period()
-    unit = metrics.automatic_unit(period)
-    rows = metrics.employee_metrics(period)
-    trend = metrics.trend(period, unit)
-    people = charts.employee_charts([row for row in rows if row["employee"].is_active or row["interactions"]])
-    return render(request, "panel/performance.html", {
-        "form": form, "period": period, "rows": rows, "team": metrics.team_metrics(period),
-        "pipeline": (pipeline := metrics.pipeline(period)),
-        "charts": [
-            charts.activity_trend(trend, unit), charts.results_trend(trend, unit),
-            charts.status_chart(pipeline["statuses"], "Leads received in this period, by current status"),
-            charts.follow_up_chart(metrics.follow_up_completion(period)), people["calls"], people["conversion"], people["allocation"],
-        ],
-    })
+    view = request.GET.get("view") if request.GET.get("view") in ANALYTICS_VIEWS else "team"
+    context = {"form": form, "period": period, "view": view, "views": ANALYTICS_VIEWS}
+    if view == "team":
+        unit = metrics.automatic_unit(period)
+        trend, pipeline = metrics.trend(period, unit), metrics.pipeline(period)
+        completion = metrics.follow_up_completion(period)
+        context.update(
+            team=metrics.team_metrics(period), pipeline=pipeline, follow_up_rate=metrics.follow_up_note(completion),
+            charts=[
+                charts.activity_trend(trend, unit), charts.results_trend(trend, unit), charts.follow_up_chart(completion),
+                charts.status_chart(pipeline["statuses"], "Leads received in this period, by current status"),
+            ],
+        )
+    elif view == "employees":
+        rows = metrics.employee_metrics(period)
+        people = charts.employee_charts([row for row in rows if row["employee"].is_active or row["interactions"]])
+        sort = request.GET.get("sort") if request.GET.get("sort") in COMPARISON else ""
+        if sort:
+            rows.sort(key=lambda row: row[sort], reverse=True)
+        context.update(
+            rows=rows, sort=sort, columns=COMPARISON, team=metrics.team_metrics(period),
+            charts=[people["calls"], people["conversion"], people["allocation"]],
+        )
+    else:
+        unit = request.GET.get("unit") if request.GET.get("unit") in metrics.TRUNCATE else metrics.automatic_unit(period)
+        employees, chosen = User.objects.employees(), request.GET.get("employee", "")
+        person = employees.filter(pk=chosen).first() if chosen.isdecimal() else None
+        trend = metrics.trend(period, unit, person)
+        context.update(
+            unit=unit, units=list(metrics.TRUNCATE), employees=employees, person=person, report_key=f"performance-{unit}",
+            page=paginate(request, trend[::-1], 31), charts=[charts.activity_trend(trend, unit), charts.results_trend(trend, unit)],
+        )
+    return render(request, "panel/performance.html", context)
 
 
 @super_admin_required

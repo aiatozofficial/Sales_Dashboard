@@ -9,7 +9,7 @@
     <div class="metrics">
       {% include "partials/metric.html" with label="My assigned leads" value=held.total url=leads_url %}
       {% include "partials/metric.html" with label="New leads" value=held.by_status.NEW url=leads_url|add:"?status=NEW" %}
-      {% include "partials/metric.html" with label="Follow-ups due today" value=today_count url=follow_url|add:"?show=today" %}
+      {% include "partials/metric.html" with label="Due later today" value=today_count url=follow_url|add:"?show=today" %}
       {% include "partials/metric.html" with label="Overdue follow-ups" value=m.overdue alert=True url=follow_url|add:"?show=overdue" %}
     </div>
   </section>

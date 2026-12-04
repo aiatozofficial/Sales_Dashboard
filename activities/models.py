@@ -66,6 +66,10 @@ class FollowUpQuerySet(models.QuerySet):
         start, end = self._day_bounds()
         return self.pending().filter(due_at__gte=start, due_at__lt=end)
 
+    def later_today(self):
+        """Due today and not yet late. Overdue, later today and upcoming together are all that is pending."""
+        return self.due_today().filter(due_at__gte=timezone.now())
+
     def upcoming(self):
         return self.pending().filter(due_at__gte=self._day_bounds()[1])
 

@@ -1,9 +1,25 @@
 (() => {
-  // Ask before anything that is hard to undo.
+  // Ask before anything that is hard to undo. {n} and {employee} in the question are filled in from the form.
+  const dialog = document.getElementById("confirm");
+  let approved = null;
   document.addEventListener("submit", (event) => {
-    const message = event.submitter?.dataset.confirm || event.target.dataset.confirm;
-    if (message && !confirm(message)) {
+    const { target: form, submitter } = event;
+    const message = submitter?.dataset.confirm || form.dataset.confirm;
+    if (message && approved !== form) {
       event.preventDefault();
+      dialog.querySelector("#confirm-text").textContent = message
+        .replace("{n}", () => form.querySelector("[data-selected]")?.textContent ?? "")
+        .replace("{employee}", () => form.elements.employee?.selectedOptions[0]?.text ?? "");
+      dialog.querySelector("#confirm-ok").textContent = (submitter?.textContent || "Continue").trim();
+      dialog.querySelector("#confirm-ok").className = `btn ${submitter?.classList.contains("btn-outline-danger") ? "btn-danger" : "btn-primary"}`;
+      dialog.returnValue = "";
+      dialog.onclose = () => {
+        if (dialog.returnValue !== "ok") return;
+        approved = form;
+        form.requestSubmit(submitter);
+        approved = null;
+      };
+      dialog.showModal();
       return;
     }
     // Block double submission of slow or repeated posts.
@@ -39,7 +55,8 @@
     if (!form) return;
     if (event.target.name === "period") syncPeriod(form);
     if (form.matches("[data-auto-submit]") && !(event.target.name === "period" && event.target.value === "custom")) {
-      if (event.target.name === "period" || (form.elements.start?.value && form.elements.end?.value)) form.requestSubmit();
+      const isDate = ["start", "end"].includes(event.target.name);
+      if (!isDate || (form.elements.start.value && form.elements.end.value)) form.requestSubmit();
     }
   });
 
@@ -75,6 +92,66 @@
     document.querySelectorAll(`${button.dataset.target} input[type=checkbox]`).forEach((box) => { box.checked = button.dataset.check === "all"; });
   });
 
+  // "More filters": open when one of them is in use, and say how many are.
+  document.querySelectorAll(".more-filters").forEach((box) => {
+    const badge = document.querySelector(`[data-bs-target="#${box.id}"] .count`);
+    const used = () => [...box.querySelectorAll("select, input")].filter((field) => field.value).length;
+    const sync = () => { badge.textContent = used(); badge.hidden = !used(); };
+    box.addEventListener("change", sync);
+    sync();
+    if (used()) box.classList.add("show");
+  });
+
+  // Side panels and dialogs of the lead page. They open from links such as #log, also when arriving from another page.
+  const panels = { "#log": "log-panel", "#complete": "log-panel", "#follow-up": "follow-up-panel", "#assign": "assign-panel" };
+  function openPanel(hash) {
+    const node = document.getElementById(panels[hash]);
+    if (!node) return false;
+    if (hash === "#complete") {
+      const box = node.querySelector("[name=complete_follow_up]");
+      if (box) box.checked = true;
+    }
+    const kind = node.classList.contains("modal") ? bootstrap.Modal : bootstrap.Offcanvas;
+    kind.getOrCreateInstance(node).show();
+    return true;
+  }
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("a[href^='#']");
+    if (link && openPanel(link.getAttribute("href"))) event.preventDefault();
+  });
+  const invalid = document.querySelector("[data-has-errors]");
+  if (invalid) openPanel(invalid.dataset.hasErrors);
+  // Forget the hash, or saving and reloading would open the panel again.
+  else if (openPanel(location.hash)) history.replaceState(null, "", location.pathname + location.search);
+
+  // Timeline: show everything, or only conversations, follow-ups or ownership.
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-timeline]");
+    if (!button) return;
+    document.querySelectorAll("[data-timeline]").forEach((item) => {
+      item.classList.toggle("active", item === button);
+      item.setAttribute("aria-pressed", item === button);
+    });
+    document.querySelectorAll(".timeline > li").forEach((item) => {
+      item.hidden = !["all", item.dataset.group].includes(button.dataset.timeline);
+    });
+  });
+
+  // Report centre: find a report by name, and keep the chosen filters when changing to another report.
+  document.getElementById("find-report")?.addEventListener("input", (event) => {
+    const text = event.target.value.trim().toLowerCase();
+    document.querySelectorAll(".picker details").forEach((group) => {
+      const links = [...group.querySelectorAll("a")];
+      links.forEach((link) => { link.hidden = !link.textContent.toLowerCase().includes(text); });
+      group.hidden = links.every((link) => link.hidden);
+      group.open = !group.hidden && (Boolean(text) || Boolean(group.querySelector(".active")));
+    });
+  });
+  document.addEventListener("click", (event) => {
+    const link = event.target.closest("a[data-keep-query]");
+    if (link && location.search) link.search = location.search;
+  });
+
   // The employee menu has two entries for the follow-ups page. Keep the highlight right when its tabs change.
   function syncFollowUpMenu() {
     const items = document.querySelectorAll(".sidebar [data-show].item");
@@ -89,6 +166,8 @@
   }
   document.addEventListener("htmx:pushedIntoHistory", syncFollowUpMenu);
   document.addEventListener("htmx:historyRestore", syncFollowUpMenu);
+  // Bootstrap leaves an empty style attribute after an animation. The security policy would report it when Back restores the page.
+  document.addEventListener("htmx:beforeHistorySave", () => document.querySelectorAll('[style=""]').forEach((el) => el.removeAttribute("style")));
 
   // Activity form: offer only the outcomes that fit the chosen type.
   const source = document.getElementById("outcomes-by-type");

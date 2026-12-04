@@ -1,7 +1,7 @@
 {% extends "panel/base.html" %}
 {% block title %}Activity monitoring{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Activity monitoring</h1><div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:report' 'activity' %}"><i class="bi bi-download"></i> Download</a></div></div>
+<div class="page-head"><h1>Activity monitoring</h1><div class="actions"><a class="btn btn-outline-secondary" data-keep-query href="{% url 'panel:report' 'activity' %}?period=30d"><i class="bi bi-download"></i> Download</a></div></div>
 <form class="filters" hx-get="{{ request.path }}" hx-trigger="change, submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
   {% include "partials/filter.html" with field=form.period %}
   {% include "partials/filter.html" with field=form.start custom=True %}
@@ -11,5 +11,5 @@
   {% include "partials/filter.html" with field=form.outcome %}
   {% include "partials/reset_filters.html" %}
 </form>
-<div class="card" id="results">{% partialdef results inline %}{% include "partials/activity_table.html" with rows=page show_employee=True %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
+<div class="card" id="results">{% partialdef results inline %}{% include "partials/activity_totals.html" %}{% include "partials/activity_table.html" with rows=page show_employee=True %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
 {% endblock %}

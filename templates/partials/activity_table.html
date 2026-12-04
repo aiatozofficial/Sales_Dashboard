@@ -1,15 +1,16 @@
+{# Former leads of an employee: no link and no current status, only what they recorded themselves. #}
 {% if rows %}
-<div class="table-responsive"><table class="table">
-  <thead><tr><th>When</th>{% if show_employee %}<th>Employee</th>{% endif %}<th>Lead</th><th>Interaction</th><th>Status change</th><th>Remarks</th></tr></thead>
+<table class="table stack">
+  <thead><tr>{% if show_employee %}<th>Employee</th>{% endif %}<th>Customer</th><th>Activity</th><th>Date and time</th><th>Lead status</th><th>Remarks</th></tr></thead>
   <tbody>
   {% for a in rows %}<tr>
-    <td class="nowrap">{{ a.interaction_at|date:"d M, g:i A" }}<div class="muted small">Recorded {{ a.recorded_at|date:"d M, g:i A" }}</div></td>
-    {% if show_employee %}<td>{{ a.performed_by }}</td>{% endif %}
-    <td>{% if user.is_admin %}<a href="{% url 'panel:lead_detail' a.lead_id %}">{{ a.lead.customer_name }}</a>{% elif a.lead.assigned_to_id == user.pk %}<a href="{% url 'workspace:lead_detail' a.lead_id %}">{{ a.lead.customer_name }}</a>{% else %}{{ a.lead.customer_name }}<div class="muted small">No longer assigned to you</div>{% endif %}</td>
-    <td>{{ a.get_activity_type_display }}<div class="muted small">{{ a.get_outcome_display }}</div></td>
-    <td class="nowrap">{% if a.new_status %}{{ a.get_previous_status_display }} <i class="bi bi-arrow-right" aria-label="to"></i> {{ a.get_new_status_display }}{% else %}<span class="muted">No change</span>{% endif %}</td>
-    <td class="remarks prewrap small">{{ a.remarks|truncatechars:220 }}</td>
+    {% if show_employee %}<td data-label="Employee">{{ a.performed_by }}</td>{% endif %}
+    <td class="{% if not show_employee %}title{% endif %}" data-label="Customer"><div>{% if user.is_admin %}<a class="fw-semibold" href="{% url 'panel:lead_detail' a.lead_id %}">{{ a.lead.customer_name }}</a>{% elif a.lead.assigned_to_id == user.pk %}<a class="fw-semibold" href="{% url 'workspace:lead_detail' a.lead_id %}">{{ a.lead.customer_name }}</a>{% else %}{{ a.lead.customer_name }}<div class="muted small">No longer assigned to you</div>{% endif %}</div></td>
+    <td data-label="Activity"><div>{{ a.get_activity_type_display }}<div class="muted small">{{ a.get_outcome_display }}</div></div></td>
+    <td class="nowrap" data-label="Date and time"><div>{{ a.interaction_at|date:"d M Y" }}<div class="muted small" title="Recorded {{ a.recorded_at|date:'d M Y, g:i A' }}">{{ a.interaction_at|date:"g:i A" }}</div></div></td>
+    <td data-label="Lead status"><div>{% if user.is_admin or a.lead.assigned_to_id == user.pk %}{% include "partials/status.html" with lead=a.lead %}{% endif %}{% if a.new_status %}<div class="muted small">{{ a.get_previous_status_display }} <i class="bi bi-arrow-right" aria-label="to"></i> {{ a.get_new_status_display }}</div>{% endif %}</div></td>
+    <td class="remarks prewrap small text" data-label="Remarks">{{ a.remarks|truncatechars:220 }}</td>
   </tr>{% endfor %}
   </tbody>
-</table></div>
+</table>
 {% else %}<div class="empty"><i class="bi bi-telephone"></i>{{ empty|default:"No activity matches these filters." }}</div>{% endif %}

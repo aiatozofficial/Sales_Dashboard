@@ -1,0 +1,12 @@
+<div class="page-head"><h1>Lead distribution</h1></div>
+{% if batch %}{% include "partials/import_steps.html" with step=5 %}{% endif %}
+<div class="metrics">
+  {% if batch %}{% include "partials/metric.html" with label="Leads in this import" value=batch.imported_count note=batch.original_filename %}{% else %}{% include "partials/metric.html" with label="Total imported leads" value=figures.imported note="From all files" %}{% endif %}
+  {% include "partials/metric.html" with label="Waiting for an owner" value=figures.waiting note=figures.waiting_note %}
+  {% include "partials/metric.html" with label="Active employees" value=figures.employees note="Can receive leads" %}
+  {% include "partials/metric.html" with label="Active leads held" value=figures.held note="By all employees" %}
+</div>
+<nav class="tabs mb-3" aria-label="Way of distributing">
+  <a class="{% if mode == 'automatic' %}active{% endif %}" {% if mode == 'automatic' %}aria-current="page"{% endif %} href="{% url 'panel:distribution' %}{% if batch %}?batch={{ batch.pk }}{% endif %}">Automatic</a>
+  <a class="{% if mode == 'manual' %}active{% endif %}" {% if mode == 'manual' %}aria-current="page"{% endif %} href="{% url 'panel:distribution_manual' %}{% if batch %}?batch={{ batch.pk }}{% endif %}">Manual</a>
+</nav>

@@ -1,6 +1,7 @@
+from django.conf import settings
 from django.contrib import messages
 from django.http import Http404
-from django.shortcuts import redirect, render
+from django.shortcuts import redirect
 from django.urls import reverse
 
 from accounts.permissions import admin_required
@@ -20,21 +21,23 @@ def _definition(key):
 
 @admin_required
 def reports(request):
-    groups = [(name, [r for r in REPORTS.values() if r.category == name]) for name in CATEGORIES]
-    return render(request, "panel/reports.html", {"groups": groups})
+    """The report centre opens with the most general report."""
+    return report(request, "leads")
 
 
 @admin_required
 def report(request, key):
     definition = _definition(key)
     form = ReportForm(request.GET, definition=definition)
-    context = {"definition": definition, "form": form, "formats": FORMATS}
+    groups = [(key, label, [r for r in REPORTS.values() if r.category == key]) for key, label in CATEGORIES.items()]
+    context = {"definition": definition, "form": form, "formats": FORMATS, "groups": groups, "category": CATEGORIES[definition.category]}
     if form.is_valid():
         prepared = definition.prepare(form.get_filters())
         total = prepared.count()
         context.update(
             report=prepared, total=total, preview=[[display(v) for v in row] for row in prepared.preview(PREVIEW_ROWS)],
             truncated=total > PREVIEW_ROWS, preview_rows=PREVIEW_ROWS,
+            pdf_limit=settings.PDF_MAX_ROWS if total > settings.PDF_MAX_ROWS else None,
         )
     return render_results(request, "panel/report.html", context)
 

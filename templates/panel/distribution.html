@@ -1,30 +1,32 @@
 {% extends "panel/base.html" %}
 {% block title %}Lead distribution{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Lead distribution</h1><span class="muted">{{ waiting }} open lead{{ waiting|pluralize }} without an owner</span></div>
+{% include "partials/distribution_head.html" with mode="automatic" %}
 {% if shares %}
-<section class="card mb-4">
-  <div class="card-head"><h2>Preview: {{ total }} lead{{ total|pluralize }}</h2><span class="muted small">Nothing has been assigned yet</span></div>
-  <div class="table-responsive"><table class="table"><thead><tr><th>Employee</th><th class="num">Open leads now</th><th class="num">New leads</th><th class="num">Open leads after</th></tr></thead><tbody>
-  {% for s in shares %}<tr><td>{{ s.employee }} <span class="muted small">{{ s.employee.profile.employee_id }}</span></td><td class="num">{{ s.workload }}</td><td class="num fw-semibold">+{{ s.count }}</td><td class="num">{{ s.new_workload }}</td></tr>{% endfor %}
-  </tbody></table></div>
-  <form class="card-body" method="post">{% csrf_token %}{% for field in form %}{{ field.as_hidden }}{% endfor %}<input type="hidden" name="step" value="confirm"><input type="hidden" name="signature" value="{{ signature }}"><button class="btn btn-primary">Assign {{ total }} lead{{ total|pluralize }}</button> <a class="btn btn-link" href="{% url 'panel:distribution' %}">Start over</a></form>
+<section class="card mb-3">
+  <div class="card-head"><h2>Proposed allocation of {{ total }} lead{{ total|pluralize }}</h2><span class="muted small">Nothing has been assigned yet</span></div>
+  <table class="table stack"><thead><tr><th>Employee</th><th class="num">Active leads now</th><th class="num">New leads</th><th>Active leads after</th></tr></thead><tbody>
+  {% for s in shares %}<tr><td class="title"><span class="fw-semibold">{{ s.employee }}</span> <span class="muted small">{{ s.employee.profile.employee_id }}</span></td><td class="num" data-label="Active leads now">{{ s.workload }}</td><td class="num fw-semibold" data-label="New leads">+{{ s.count }}</td><td data-label="Active leads after"><div class="load flex-grow-1"><progress value="{{ s.new_workload }}" max="{{ highest|default:1 }}" aria-hidden="true"></progress><span class="num">{{ s.new_workload }}</span></div></td></tr>{% endfor %}
+  </tbody></table>
+  <form class="card-body border-top d-flex flex-wrap gap-2" method="post">{% csrf_token %}{% for field in form %}{{ field.as_hidden }}{% endfor %}<input type="hidden" name="step" value="confirm"><input type="hidden" name="signature" value="{{ signature }}"><button class="btn btn-primary">Confirm and assign {{ total }} lead{{ total|pluralize }}</button><a class="btn btn-link" href="{% url 'panel:distribution' %}{% if batch %}?batch={{ batch.pk }}{% endif %}">Start over</a></form>
 </section>
 {% endif %}
 <section class="card"><div class="card-head"><h2>{% if shares %}Change the choices{% else %}Choose leads and employees{% endif %}</h2></div>
 <form class="card-body" method="post">{% csrf_token %}
   {% include "partials/form_errors.html" %}
-  <p class="muted">Each lead goes to the selected employee with the fewest open leads. When workloads are equal, the employee who has waited longest is next.</p>
-  <div class="row">
-    {% include "partials/field.html" with field=form.batch class="col-md-3 mb-3" %}
-    {% include "partials/field.html" with field=form.source class="col-md-3 mb-3" %}
-    {% include "partials/field.html" with field=form.priority class="col-md-3 mb-3" %}
-    {% include "partials/field.html" with field=form.limit class="col-md-3 mb-3" %}
+  <div class="choices">
+    <fieldset><legend class="form-label">Which unassigned leads?</legend>
+      {% include "partials/field.html" with field=form.batch %}
+      {% include "partials/field.html" with field=form.source %}
+      {% include "partials/field.html" with field=form.priority %}
+      {% include "partials/field.html" with field=form.limit class="" %}
+    </fieldset>
+    <fieldset><legend class="form-label">Among which employees? <button type="button" class="btn btn-sm btn-link py-0" data-check="all" data-target="#employee-list">All</button><button type="button" class="btn btn-sm btn-link py-0" data-check="none" data-target="#employee-list">None</button></legend>
+      <div class="card" id="employee-list"><div class="list-group list-group-flush">{% for option in form.employees %}{% with person=option.data.value.instance %}<label class="list-group-item d-flex align-items-center gap-2 py-2">{{ option.tag }}<span>{{ person.full_name }} <span class="muted small">{{ person.profile.employee_id }}</span></span><span class="muted small ms-auto">{{ person.open_leads }} active lead{{ person.open_leads|pluralize }}</span></label>{% endwith %}{% empty %}<div class="empty">There are no active employees. <a href="{% url 'panel:employee_create' %}">Add one</a></div>{% endfor %}</div></div>
+      {% for error in form.employees.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      <p class="muted small mt-2 mb-0">Each lead goes to the selected employee with the fewest active leads. When workloads are equal, whoever has waited longest is next.</p>
+    </fieldset>
   </div>
-  <fieldset class="mb-3"><legend class="form-label fs-6">Employees <button type="button" class="btn btn-sm btn-link" data-check="all" data-target="#employee-list">All</button><button type="button" class="btn btn-sm btn-link" data-check="none" data-target="#employee-list">None</button></legend>
-    <div class="check-grid" id="employee-list">{% for option in form.employees %}<label>{{ option.tag }} {{ option.choice_label }}</label>{% empty %}<span class="muted">There are no active employees. <a href="{% url 'panel:employee_create' %}">Add one</a></span>{% endfor %}</div>
-    {% for error in form.employees.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
-  </fieldset>
-  <button class="btn {% if shares %}btn-outline-primary{% else %}btn-primary{% endif %}">Preview distribution</button>
+  <button class="btn {% if shares %}btn-outline-primary{% else %}btn-primary{% endif %} mt-3">{% if shares %}Update the proposal{% else %}Preview allocation{% endif %}</button>
 </form></section>
 {% endblock %}

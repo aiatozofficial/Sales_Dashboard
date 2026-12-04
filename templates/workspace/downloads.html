@@ -1,9 +1,9 @@
 {% extends "workspace/base.html" %}
 {% block title %}Downloads{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Downloads</h1><div class="actions">{% include "partials/period.html" %}</div></div>
-<div class="card"><div class="table-responsive"><table class="table"><thead><tr><th>Report</th><th>Download as</th></tr></thead><tbody>
-{% for key, title, description in reports %}<tr><td class="fw-semibold">{{ title }}</td><td><div class="d-flex flex-wrap gap-2">{% for fmt, label in formats.items %}<a class="btn btn-sm btn-outline-primary" href="{% url 'workspace:download' key %}{% querystring format=fmt %}">{{ label }}</a>{% endfor %}</div></td></tr>{% endfor %}
-</tbody></table></div></div>
-<p class="muted small mt-3">Downloads contain only your own records. The period applies to when leads were received, when interactions took place and when follow-ups were due.</p>
+<div class="page-head"><div><h1>Downloads</h1><span class="muted small">Only your own records are included</span></div><div class="actions">{% include "partials/period.html" with class="inline" %}</div></div>
+<section class="card"><div class="list-group list-group-flush">
+{% for key, title, description in reports %}<div class="list-group-item d-flex flex-wrap align-items-center gap-2"><div class="me-auto"><span class="fw-semibold">{{ title }}</span><div class="muted small">{{ description }}</div></div><div class="d-flex flex-wrap gap-2">{% for fmt, label in formats.items %}<a class="btn btn-sm btn-outline-primary" href="{% url 'workspace:download' key %}{% querystring format=fmt %}"><i class="bi bi-download"></i> {{ label }}</a>{% endfor %}</div></div>{% endfor %}
+</div></section>
+<p class="muted small mt-3">The period applies to when leads were received, when interactions took place and when follow-ups were due.</p>
 {% endblock %}

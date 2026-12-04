@@ -13,7 +13,7 @@ ADMIN = [
     ("Employees", "people", "panel:employees", ("panel:employee",), ""),
     ("Lead management", "person-lines-fill", "panel:leads", ("panel:lead_",), ""),
     ("Lead import", "upload", "panel:imports", ("panel:import",), ""),
-    ("Lead distribution", "diagram-3", "panel:distribution", (), ""),
+    ("Lead distribution", "diagram-3", "panel:distribution", ("panel:distribution_",), ""),
     ("Activity monitoring", "telephone", "panel:activity", (), ""),
     ("Follow-ups", "calendar-check", "panel:follow_ups", (), ""),
     ("Performance analytics", "graph-up", "panel:performance", (), ""),

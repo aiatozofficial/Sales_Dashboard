@@ -1,11 +1,9 @@
-<div class="metrics-title"><h2>In this period</h2><span class="muted small">{{ period }}</span></div>
+<div class="metrics-title"><h2>In the period</h2><span class="muted small">{{ period }}</span></div>
 <div class="metrics">
-  {% include "partials/metric.html" with label="Leads assigned" value=m.assigned %}
-  {% include "partials/metric.html" with label="Calls attempted" value=m.calls %}
+  {% include "partials/metric.html" with label="Calls attempted" value=m.calls note=m.contacted|stringformat:"d leads contacted" %}
   {% include "partials/metric.html" with label="Successful connections" value=m.connections note=m.connect_rate|stringformat:"s%% of calls" %}
-  {% include "partials/metric.html" with label="Leads contacted" value=m.contacted %}
-  {% include "partials/metric.html" with label="Follow-ups completed" value=m.follow_ups_completed %}
-  {% include "partials/metric.html" with label="Qualified" value=m.qualified %}
-  {% include "partials/metric.html" with label="Converted" value=m.converted %}
-  {% include "partials/metric.html" with label="Conversion rate" value=m.conversion_rate suffix="%" note="Of leads assigned in this period" %}
+  {% include "partials/metric.html" with label="Follow-ups completed" value=m.follow_ups_completed note=follow_up_rate %}
+  {% include "partials/metric.html" with label="Leads qualified" value=m.qualified %}
+  {% include "partials/metric.html" with label="Converted leads" value=m.converted %}
+  {% include "partials/metric.html" with label="Conversion rate" value=m.conversion_rate suffix="%" note=m.assigned|stringformat:"d leads assigned" %}
 </div>

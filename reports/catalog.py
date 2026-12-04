@@ -12,14 +12,17 @@ from django.db.models.functions import TruncDate
 
 from accounts.forms import StyledFormMixin
 from accounts.models import User
-from activities.models import CONNECTED_CALL_OUTCOMES, ActivityType, FollowUp, LeadActivity
+from activities.models import CONNECTED_CALL_OUTCOMES, ActivityType, FollowUp, LeadActivity, Outcome
 from leads.forms import source_choices
 from leads.models import Lead, LeadImportBatch, LeadImportRow, LeadStatus, Priority
 
 from . import metrics
 from .periods import Period, PeriodForm
 
-CATEGORIES = ["Employees", "Leads", "Activity", "Follow-ups", "Performance", "Imports"]
+CATEGORIES = {
+    "Employees": "Employee reports", "Leads": "Lead reports", "Activity": "Activity reports", "Follow-ups": "Follow-up reports",
+    "Performance": "Performance reports", "Imports": "Import reports",
+}
 
 
 @dataclass
@@ -31,6 +34,8 @@ class Filters:
     status: str = ""
     source: str = ""
     account: str = ""
+    activity_type: str = ""
+    outcome: str = ""
     scope: User | None = None
 
     def summary(self, used):
@@ -45,6 +50,10 @@ class Filters:
             parts.append(f"Source: {self.source or 'all'}")
         if "account" in used:
             parts.append(f"Accounts: {self.account or 'all'}")
+        if "activity_type" in used:
+            parts.append(f"Type: {ActivityType(self.activity_type).label if self.activity_type else 'all'}")
+        if "outcome" in used:
+            parts.append(f"Outcome: {Outcome(self.outcome).label if self.outcome else 'all'}")
         return ". ".join(parts)
 
 
@@ -231,6 +240,10 @@ def _activities(filters, narrow=lambda q: q):
         items = items.filter(performed_by=who)
     if filters.status:
         items = items.filter(lead__status=filters.status)
+    if filters.activity_type:
+        items = items.filter(activity_type=filters.activity_type)
+    if filters.outcome:
+        items = items.filter(outcome=filters.outcome)
     items = narrow(items).select_related("lead", "performed_by")
     columns = ["Interaction time", "Recorded", "Employee", "Lead ID", "Customer name", "Phone", "Type", "Outcome",
                "Previous status", "New status", "Next follow-up", "Remarks"]
@@ -250,7 +263,7 @@ def _activities(filters, narrow=lambda q: q):
 
 
 _A = ("period", "employee", "status")
-report("activity", "Activity", "Complete activity history", "Every logged interaction with its remarks.", _A)(_activities)
+report("activity", "Activity", "Complete activity history", "Every logged interaction with its remarks.", (*_A, "activity_type", "outcome"))(_activities)
 report("activity-calls", "Activity", "Call log", "All call attempts, answered or not.", _A)(
     lambda f: _activities(f, lambda q: q.filter(activity_type=ActivityType.CALL)))
 report("activity-connections", "Activity", "Successful connections", "Calls in which the customer was reached.", _A)(
@@ -389,6 +402,9 @@ class ReportForm(PeriodForm):
     account = forms.ChoiceField(required=False, label="Accounts",
                                 choices=[("", "Active and inactive"), ("active", "Active"), ("inactive", "Inactive")])
 
+    activity_type = forms.ChoiceField(required=False, label="Type", choices=[("", "All types"), *ActivityType.choices])
+    outcome = forms.ChoiceField(required=False, choices=[("", "All outcomes"), *Outcome.choices])
+
     def __init__(self, data, *args, definition, **kwargs):
         super().__init__(data, *args, default="all", **kwargs)
         self.fields["source"].choices = [("", "All sources"), *source_choices()]
@@ -406,6 +422,7 @@ class ReportForm(PeriodForm):
             period=self.get_period() if "period" in self.fields else Period(),
             employee=data.get("employee"), status=data.get("status", ""),
             source=data.get("source", ""), account=data.get("account", ""),
+            activity_type=data.get("activity_type", ""), outcome=data.get("outcome", ""),
         )
 
 
@@ -415,4 +432,10 @@ PERSONAL_REPORTS = {
     "activity": ("My activity history", "activity"),
     "follow-ups": ("My follow-ups", "followups-all"),
     "performance": ("My performance", "performance"),
+}
+PERSONAL_DESCRIPTIONS = {
+    "leads": "The leads assigned to you, received in the period.",
+    "activity": "Every interaction you logged, with its remarks.",
+    "follow-ups": "Your follow-ups due in the period, whatever their result.",
+    "performance": "Your calls, follow-ups, results and conversion rate.",
 }

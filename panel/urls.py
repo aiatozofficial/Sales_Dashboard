@@ -30,6 +30,7 @@ urlpatterns = [
     path("leads/<int:pk>/", views_leads.lead_detail, name="lead_detail"),
     path("leads/<int:pk>/edit/", views_leads.lead_edit, name="lead_edit"),
     path("distribution/", views_leads.distribution, name="distribution"),
+    path("distribution/manual/", views_leads.distribution_manual, name="distribution_manual"),
     path("imports/", views_leads.imports, name="imports"),
     path("imports/new/", views_leads.import_upload, name="import_upload"),
     path("imports/<int:pk>/", views_leads.import_detail, name="import_detail"),

@@ -33,7 +33,7 @@ def results_trend(rows, unit):
 def follow_up_chart(counts):
     return chart("bar", "Follow-up completion", ["Completed on the day", "Completed late", "Overdue"],
                  [("Follow-ups", [counts["on_time"], counts["late"], counts["missed"]], 1)], horizontal=True,
-                 hint=f"{counts['rate']}% of follow-ups due in this period were completed")
+                 hint=f"{counts['rate']}% of those due in the period")
 
 
 def employee_charts(rows):

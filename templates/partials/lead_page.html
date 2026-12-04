@@ -1,0 +1,118 @@
+{# The lead page of administrators and employees. Only administrators see Edit and Reassign. #}
+<div class="page-head">
+  <div><h1>{{ lead.customer_name }}</h1><span class="muted small">{{ lead.code }}{% if lead.company_name %}, {{ lead.company_name }}{% endif %}</span></div>
+  <div class="d-flex flex-wrap gap-2">{% include "partials/status.html" %}<span class="status status-{{ lead.priority|lower }}">{{ lead.get_priority_display }} priority</span></div>
+  <div class="actions">
+    {% if user.is_admin %}<a class="btn btn-outline-secondary" href="{% url 'panel:lead_edit' lead.pk %}">Edit details</a>{% endif %}
+    <a class="btn btn-outline-secondary" href="tel:{{ lead.phone }}"><i class="bi bi-telephone"></i> Call</a>
+    <a class="btn btn-primary" href="#log"><i class="bi bi-plus-lg"></i> Log interaction</a>
+  </div>
+</div>
+
+{% if pending %}
+<div class="notice {% if pending.is_overdue %}late-notice{% endif %}">
+  <i class="bi bi-calendar-event"></i>
+  <div><strong class="{% if pending.is_overdue %}late{% endif %}">{% if pending.is_overdue %}Follow-up overdue by {{ pending.due_at|timesince }}{% else %}Next follow-up{% endif %}</strong>: {{ pending.due_at|date:"l, d M Y, g:i A" }}{% if pending.remarks %}<div class="muted small">{{ pending.remarks|truncatechars:180 }}</div>{% endif %}</div>
+  <div class="end d-flex gap-2"><a class="btn btn-sm btn-outline-primary" href="#complete">Complete</a><a class="btn btn-sm btn-outline-secondary" href="#follow-up">Reschedule</a></div>
+</div>
+{% elif lead.assigned_to_id and not lead.is_closed %}
+<div class="notice"><i class="bi bi-calendar-event"></i><span class="muted">No follow-up scheduled</span><a class="btn btn-sm btn-outline-secondary end" href="#follow-up">Schedule follow-up</a></div>
+{% endif %}
+
+<div class="row g-3">
+  <div class="col-xl-4 order-xl-2">
+    <section class="card mb-3">
+      <div class="card-head"><h2>Assigned to</h2>{% if user.is_admin %}<a class="end small" href="#assign">{% if lead.assigned_to %}Reassign{% else %}Assign{% endif %}</a>{% endif %}</div>
+      <div class="card-body d-flex align-items-center gap-3">
+        {% if lead.assigned_to %}<span class="avatar">{{ lead.assigned_to.initials }}</span>
+        <div>{% if user.is_admin %}<a class="fw-semibold" href="{% url 'panel:employee_detail' lead.assigned_to_id %}">{{ lead.assigned_to }}</a>{% else %}<span class="fw-semibold">{{ lead.assigned_to }}</span>{% endif %}{% if not lead.assigned_to.is_active %} <span class="late small">Inactive account</span>{% endif %}
+          {% if assignment %}<div class="muted small">Since {{ assignment.assigned_at|date:"d M Y" }}, {% if assignment.method == "AUTO" %}automatic distribution{% else %}assigned by {{ assignment.assigned_by }}{% endif %}</div>{% endif %}</div>
+        {% else %}<span class="muted">Nobody yet. Follow-ups can be scheduled once the lead has an owner.</span>{% endif %}
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Customer details</h2>{% if user.is_admin %}<a class="end small" href="{% url 'panel:lead_edit' lead.pk %}">Edit</a>{% endif %}</div>
+      <div class="card-body">
+        <dl class="facts">
+          <div><dt>Phone</dt><dd><a href="tel:{{ lead.phone }}">{{ lead.phone }}</a></dd></div>
+          <div><dt>Email</dt><dd>{% if lead.email %}<a href="mailto:{{ lead.email }}">{{ lead.email }}</a>{% else %}–{% endif %}</dd></div>
+          <div><dt>Company</dt><dd>{{ lead.company_name|default:"–" }}</dd></div>
+          <div><dt>City</dt><dd>{{ lead.city|default:"–" }}</dd></div>
+          <div><dt>Product or service</dt><dd>{{ lead.product|default:"–" }}</dd></div>
+          <div><dt>Source</dt><dd>{{ lead.source|default:"–" }}</dd></div>
+          <div><dt>Received</dt><dd>{{ lead.created_at|date:"d M Y" }}</dd></div>
+          {% if lead.import_batch and user.is_admin %}<div><dt>Import</dt><dd><a href="{% url 'panel:import_detail' lead.import_batch_id %}">{{ lead.import_batch.original_filename }}</a></dd></div>{% endif %}
+        </dl>
+        {% if lead.remarks %}<hr><div class="muted small">Lead remarks</div><div class="prewrap">{{ lead.remarks }}</div>{% endif %}
+      </div>
+    </section>
+  </div>
+  <div class="col-xl-8"><section class="card">
+    <div class="tabs" role="group" aria-label="Show in the history">
+      <button type="button" class="active" aria-pressed="true" data-timeline="all">All history</button>
+      <button type="button" aria-pressed="false" data-timeline="conversations">Conversations</button>
+      <button type="button" aria-pressed="false" data-timeline="follow-ups">Follow-ups</button>
+      <button type="button" aria-pressed="false" data-timeline="ownership">Ownership</button>
+    </div>
+    <div class="card-body">
+      <ol class="timeline">
+      {% for e in timeline %}
+        <li class="{{ e.kind }}" data-group="{% if e.kind == 'activity' %}conversations{% elif e.kind == 'follow_up' or e.kind == 'follow_up_closed' %}follow-ups{% else %}ownership{% endif %}"><span class="icon"><i class="bi bi-{{ e.icon }}"></i></span>
+          <div><div class="d-flex flex-wrap gap-1 column-gap-3"><strong>{{ e.title }}</strong><span class="muted small ms-auto">{{ e.at|date:"d M Y, g:i A" }}</span></div>
+            {% if e.body %}<div class="prewrap {% if e.kind == 'activity' %}said{% endif %}">{{ e.body }}</div>{% endif %}
+            <div class="muted small">{% if e.actor %}By {{ e.actor }}{% endif %}{% if e.activity.new_status %}{% if e.actor %}. {% endif %}Status: {{ e.activity.get_previous_status_display }} <i class="bi bi-arrow-right" aria-label="to"></i> <strong>{{ e.activity.get_new_status_display }}</strong>{% endif %}</div>
+          </div></li>
+      {% endfor %}
+      </ol>
+    </div>
+  </section></div>
+</div>
+
+<div class="offcanvas offcanvas-end" tabindex="-1" id="log-panel" aria-labelledby="log-title" {% if activity_form.errors %}data-has-errors="#log"{% endif %}>
+  <div class="offcanvas-header"><h2 class="offcanvas-title" id="log-title">Log interaction</h2><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
+  <form class="offcanvas-body" method="post" action="{{ request.path }}">{% csrf_token %}
+    <input type="hidden" name="action" value="activity">
+    {% include "partials/form_errors.html" with form=activity_form %}
+    <div class="row gx-3">
+      {% include "partials/field.html" with field=activity_form.activity_type class="col-6 mb-3" %}
+      {% include "partials/field.html" with field=activity_form.outcome class="col-6 mb-3" %}
+    </div>
+    {% include "partials/field.html" with field=activity_form.interaction_at %}
+    {% include "partials/field.html" with field=activity_form.remarks %}
+    {% include "partials/field.html" with field=activity_form.new_status %}
+    {% if activity_form.complete_follow_up %}{% include "partials/field.html" with field=activity_form.complete_follow_up %}{% endif %}
+    {% include "partials/field.html" with field=activity_form.next_follow_up_at %}
+    <button class="btn btn-primary w-100">Save interaction</button>
+    {{ activity_form.outcomes_by_type|json_script:"outcomes-by-type" }}
+  </form>
+</div>
+
+{% if lead.assigned_to_id and not lead.is_closed %}
+<div class="offcanvas offcanvas-end" tabindex="-1" id="follow-up-panel" aria-labelledby="follow-up-title" {% if follow_up_form.errors %}data-has-errors="#follow-up"{% endif %}>
+  <div class="offcanvas-header"><h2 class="offcanvas-title" id="follow-up-title">{% if pending %}Reschedule follow-up{% else %}Schedule follow-up{% endif %}</h2><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button></div>
+  <form class="offcanvas-body" method="post" action="{{ request.path }}">{% csrf_token %}
+    <input type="hidden" name="action" value="follow_up">
+    {% if pending %}<p class="muted">Currently {{ pending.due_at|date:"l, d M Y, g:i A" }}. The old date stays in the history.</p>{% endif %}
+    {% include "partials/form_errors.html" with form=follow_up_form %}
+    {% include "partials/field.html" with field=follow_up_form.due_at %}
+    <div class="mb-3"><label class="form-label" for="follow_up_remarks">{% if pending %}Reason or remarks{% else %}Remarks{% endif %} <span class="muted fw-normal">(optional)</span></label><textarea class="form-control" id="follow_up_remarks" name="remarks" rows="3" maxlength="1000">{{ follow_up_form.remarks.value|default_if_none:"" }}</textarea></div>
+    <button class="btn btn-primary w-100">{% if pending %}Reschedule{% else %}Schedule{% endif %}</button>
+  </form>
+</div>
+{% endif %}
+
+{% if user.is_admin %}
+<div class="modal" tabindex="-1" id="assign-panel" aria-labelledby="assign-title"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{% url 'panel:lead_assign' %}">{% csrf_token %}
+  <div class="modal-header"><h2 class="modal-title" id="assign-title">{% if lead.assigned_to %}Reassign lead{% else %}Assign lead{% endif %}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body">
+    <input type="hidden" name="leads" value="{{ lead.pk }}"><input type="hidden" name="next" value="{{ lead.pk }}">
+    {% if lead.assigned_to %}<p class="muted">Now with {{ lead.assigned_to }}.{% if pending %} The pending follow-up moves to the new owner.{% endif %} The history is kept.</p>{% endif %}
+    <div class="mb-3"><label class="form-label" for="assign_employee">Employee</label>{{ assign_form.employee }}</div>
+    <div><label class="form-label" for="assign_note">Note <span class="muted fw-normal">(optional)</span></label>{{ assign_form.note }}</div>
+  </div>
+  <div class="modal-footer">
+    {% if lead.assigned_to %}<button class="btn btn-outline-danger me-auto" name="action" value="unassign" formnovalidate data-confirm="Return this lead to the unassigned pool?{% if pending %} The pending follow-up will be cancelled.{% endif %}">Unassign</button>{% endif %}
+    <button class="btn btn-primary" name="action" value="assign">{% if lead.assigned_to %}Reassign{% else %}Assign{% endif %}</button>
+  </div>
+</form></div></div>
+{% endif %}

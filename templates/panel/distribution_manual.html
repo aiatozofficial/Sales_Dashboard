@@ -1,0 +1,18 @@
+{% extends "panel/base.html" %}
+{% block title %}Manual distribution{% endblock %}
+{% block crumb %}Manual{% endblock %}
+{% block content %}
+{% include "partials/distribution_head.html" with mode="manual" %}
+<p class="muted">Tick leads, choose an employee and assign them.</p>
+<form class="filters" hx-get="{{ request.path }}" hx-trigger="change, input delay:300ms from:find input[type=search], submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
+  {% include "partials/filter.html" with field=form.q class="wide" %}
+  {% include "partials/filter.html" with field=form.source %}
+  {% include "partials/filter.html" with field=form.priority %}
+  {% include "partials/filter.html" with field=form.batch %}
+  {% include "partials/reset_filters.html" %}
+</form>
+<div class="card" id="results">{% partialdef results inline %}
+{% if page.paginator.count %}{% include "partials/lead_bulk_table.html" with back="distribution" %}
+{% else %}<div class="empty"><i class="bi bi-check2-circle"></i>No unassigned leads match.</div>{% endif %}
+{% endpartialdef %}</div>
+{% endblock %}

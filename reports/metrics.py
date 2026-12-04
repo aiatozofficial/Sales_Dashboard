@@ -161,6 +161,16 @@ def status_breakdown(leads):
     return [{"status": s.value, "label": s.label, "count": counts.get(s.value, 0)} for s in LeadStatus]
 
 
+def activity_totals(activities):
+    """Calls, connections, interactions and leads contacted in any set of activities."""
+    return activities.order_by().aggregate(**_activity_counts())
+
+
+def follow_up_note(completion):
+    due = completion["done"] + completion["missed"]
+    return f"{completion['rate']}% of {due} due" if due else ""
+
+
 # --- Trends ---------------------------------------------------------------
 
 TRUNCATE = {"day": TruncDate, "week": TruncWeek, "month": TruncMonth}

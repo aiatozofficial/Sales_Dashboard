@@ -2,6 +2,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Max, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.defaultfilters import pluralize
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
@@ -29,7 +30,7 @@ def employees(request):
         people = people.filter(is_active=status == "active")
     people = people.annotate(
         open_leads=Count("leads", filter=~Q(leads__status__in=CLOSED_STATUSES)),
-    )
+    ).order_by("full_name")
     return render_results(request, "panel/employees.html", {"page": paginate(request, people), "q": query, "status": status})
 
 
@@ -69,12 +70,14 @@ def employee_detail(request, pk):
     unit = metrics.automatic_unit(period)
     held = metrics.held_leads(user)
     trend = metrics.trend(period, unit, user)
+    completion = metrics.follow_up_completion(period, user)
     return render(request, "panel/employee_detail.html", {
         "person": user, "form": form, "period": period, "held": held, "m": metrics.one_employee_metrics(user, period),
+        "follow_up_rate": metrics.follow_up_note(completion),
         "charts": [
             charts.activity_trend(trend, unit), charts.results_trend(trend, unit),
             charts.status_chart(held["statuses"], "Leads held now"),
-            charts.follow_up_chart(metrics.follow_up_completion(period, user)),
+            charts.follow_up_chart(completion),
         ],
         "recent": LeadActivity.objects.filter(performed_by=user).select_related("lead", "performed_by")[:10],
         "leads": Lead.objects.filter(assigned_to=user).open().with_next_follow_up()[:10],
@@ -87,7 +90,7 @@ def employee_release(request, pk):
     user = get_object_or_404(User.objects.employees(), pk=pk)
     ids = list(Lead.objects.filter(assigned_to=user).open().values_list("pk", flat=True))
     moved = unassign_leads(ids, actor=request.user, request=request)
-    messages.success(request, f"{moved} open lead(s) returned to the unassigned pool.")
+    messages.success(request, f"{moved} open lead{pluralize(moved)} returned to the unassigned pool.")
     return redirect("panel:employee_detail", pk=pk)
 
 

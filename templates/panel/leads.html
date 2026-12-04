@@ -1,44 +1,25 @@
 {% extends "panel/base.html" %}
 {% block title %}Lead management{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Lead management</h1><div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload"></i> Import file</a><a class="btn btn-primary" href="{% url 'panel:lead_create' %}"><i class="bi bi-plus-lg"></i> Add lead</a></div></div>
+<div class="page-head"><h1>Lead management</h1><div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload"></i> Import leads</a><a class="btn btn-primary" href="{% url 'panel:lead_create' %}"><i class="bi bi-plus-lg"></i> Add lead</a></div></div>
+{% if waiting %}<div class="notice"><i class="bi bi-inbox"></i><strong>{{ waiting }} lead{{ waiting|pluralize }} waiting for an owner</strong><a class="btn btn-sm btn-outline-primary end" href="{% url 'panel:distribution' %}">Distribute</a></div>{% endif %}
 <form class="filters" hx-get="{{ request.path }}" hx-trigger="change, input delay:300ms from:find input[type=search], submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
   {% include "partials/filter.html" with field=form.q class="wide" %}
   {% include "partials/filter.html" with field=form.status %}
   {% include "partials/filter.html" with field=form.employee %}
-  {% include "partials/filter.html" with field=form.priority %}
-  {% include "partials/filter.html" with field=form.source %}
-  {% include "partials/filter.html" with field=form.created_from %}
-  {% include "partials/filter.html" with field=form.created_to %}
+  {% include "partials/more_filters_button.html" %}
   {% include "partials/reset_filters.html" %}
+  <div class="collapse more-filters" id="more-filters"><div>
+    {% include "partials/filter.html" with field=form.priority %}
+    {% include "partials/filter.html" with field=form.source %}
+    {% include "partials/filter.html" with field=form.created_from %}
+    {% include "partials/filter.html" with field=form.created_to %}
+    {% include "partials/filter.html" with field=form.batch %}
+  </div></div>
 </form>
 <div class="card" id="results">{% partialdef results inline %}
-{% if page.paginator.count %}
-<div class="card-head py-2"><span class="muted small">Download these {{ page.paginator.count }} lead{{ page.paginator.count|pluralize }}:</span>{% for key, label in formats.items %}<a class="small" href="{% url 'panel:lead_export' %}{% querystring format=key page=None %}">{{ label }}</a>{% endfor %}</div>
-<form method="post" action="{% url 'panel:lead_assign' %}{% querystring %}" data-bulk>{% csrf_token %}
-  <div class="bulk" hidden>
-    <strong><span data-selected>0</span> selected</strong>
-    {% if page.paginator.num_pages > 1 %}<label data-all-matching data-total="{{ page.paginator.count }}" hidden class="small"><input type="checkbox" class="form-check-input" name="all_matching" value="1"> Select all {{ page.paginator.count }} matching leads</label>{% endif %}
-    <span class="ms-auto"></span>{{ assign_form.employee }} {{ assign_form.note }}
-    <button class="btn btn-sm btn-primary" name="action" value="assign">Assign</button>
-    <button class="btn btn-sm btn-outline-secondary" name="action" value="unassign" data-confirm="Return the selected leads to the unassigned pool? Their pending follow-ups will be cancelled.">Unassign</button>
-  </div>
-  <div class="table-responsive"><table class="table">
-    <thead><tr><th><input class="form-check-input" type="checkbox" data-select-all aria-label="Select all on this page"></th><th>Lead</th><th>Contact</th><th>Source</th><th>Priority</th><th>Status</th><th>Assigned to</th><th>Next follow-up</th><th>Created</th></tr></thead>
-    <tbody>{% for lead in page %}<tr>
-      <td><input class="form-check-input" type="checkbox" name="leads" value="{{ lead.pk }}" aria-label="Select {{ lead.customer_name }}"></td>
-      <td><a class="fw-semibold" href="{% url 'panel:lead_detail' lead.pk %}">{{ lead.customer_name }}</a><div class="muted small">{{ lead.code }}{% if lead.company_name %}, {{ lead.company_name }}{% endif %}</div></td>
-      <td class="nowrap">{{ lead.phone }}<div class="muted small">{{ lead.email|truncatechars:30 }}</div></td>
-      <td>{{ lead.source|default:"–" }}</td>
-      <td><span class="status status-{{ lead.priority|lower }}">{{ lead.get_priority_display }}</span></td>
-      <td>{% include "partials/status.html" %}</td>
-      <td>{% if lead.assigned_to %}{{ lead.assigned_to }}{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
-      <td class="nowrap">{% include "partials/next_follow_up.html" %}</td>
-      <td class="nowrap">{{ lead.created_at|date:"d M Y" }}</td>
-    </tr>{% endfor %}</tbody>
-  </table></div>
-</form>
-{% include "partials/pager.html" %}
+{% include "partials/lead_tabs.html" %}
+{% if page.paginator.count %}{% include "partials/lead_bulk_table.html" %}
 {% else %}<div class="empty"><i class="bi bi-person-lines-fill"></i>No leads match these filters.</div>{% endif %}
 {% endpartialdef %}</div>
 {% endblock %}

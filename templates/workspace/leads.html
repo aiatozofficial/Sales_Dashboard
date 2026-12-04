@@ -5,10 +5,13 @@
 <form class="filters" hx-get="{{ request.path }}" hx-trigger="change, input delay:300ms from:find input[type=search], submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
   {% include "partials/filter.html" with field=form.q class="wide" %}
   {% include "partials/filter.html" with field=form.status %}
-  {% include "partials/filter.html" with field=form.priority %}
-  {% include "partials/filter.html" with field=form.created_from %}
-  {% include "partials/filter.html" with field=form.created_to %}
+  {% include "partials/more_filters_button.html" %}
   {% include "partials/reset_filters.html" %}
+  <div class="collapse more-filters" id="more-filters"><div>
+    {% include "partials/filter.html" with field=form.priority %}
+    {% include "partials/filter.html" with field=form.created_from %}
+    {% include "partials/filter.html" with field=form.created_to %}
+  </div></div>
 </form>
-<div class="card" id="results">{% partialdef results inline %}{% include "partials/lead_table.html" with rows=page %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
+<div class="card" id="results">{% partialdef results inline %}{% include "partials/lead_tabs.html" %}{% include "partials/lead_table.html" with rows=page %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
 {% endblock %}

@@ -74,6 +74,8 @@ Rules worth keeping when extending it:
 - **Conversion rate** on performance pages: of the leads assigned in the period, the share converted so far. Under
   "Leads received": of the leads received in the period.
 - **Overview pages**: "Right now" figures ignore the date filter; "In the period" figures follow it.
+- **Follow-up pages**: Overdue, Today and Upcoming never overlap and add up to All pending. A follow-up missed earlier
+  today is under Overdue. The "Today's follow-ups" report lists everything pending that is due today, late or not.
 - **Active leads / workload**: all statuses except Converted, Not Interested, Invalid and Lost.
 - **Duplicate**: same phone number (ignoring formatting and the home country code) or same email as an existing lead
   or an earlier row in the file. Set the country with `DEFAULT_COUNTRY_CODE` and `NATIONAL_NUMBER_LENGTH`.

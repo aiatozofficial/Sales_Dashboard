@@ -1,13 +1,13 @@
 import re
 
 from django import forms
-from django.db.models import Q
+from django.db.models import Count, Q
 
 from accounts.forms import DateInput, StyledFormMixin
 from accounts.models import User
 
 from .importing import IMPORT_FIELDS
-from .models import Lead, LeadImportBatch, LeadStatus, Priority
+from .models import CLOSED_STATUSES, Lead, LeadImportBatch, LeadStatus, Priority
 from .validation import phone_key
 
 
@@ -48,15 +48,20 @@ class LeadFilterForm(StyledFormMixin, forms.Form):
     employee = forms.ChoiceField(required=False)
     created_from = forms.DateField(required=False, label="Received from", widget=DateInput())
     created_to = forms.DateField(required=False, label="Received to", widget=DateInput())
+    batch = forms.ModelChoiceField(
+        queryset=LeadImportBatch.objects.filter(status=LeadImportBatch.Status.COMPLETED),
+        required=False, empty_label="Any", label="Import",
+    )
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
+        self.user = user
         if user.is_admin:
             self.fields["source"].choices = [("", "All sources"), *source_choices()]
             people = [(str(u.pk), str(u) + ("" if u.is_active else " (inactive)")) for u in User.objects.employees()]
             self.fields["employee"].choices = [("", "All employees"), ("none", "Unassigned"), *people]
         else:
-            del self.fields["source"], self.fields["employee"]
+            del self.fields["source"], self.fields["employee"], self.fields["batch"]
 
     def apply(self, leads):
         self.is_valid()
@@ -84,7 +89,27 @@ class LeadFilterForm(StyledFormMixin, forms.Form):
             leads = leads.filter(created_at__date__gte=data["created_from"])
         if data.get("created_to"):
             leads = leads.filter(created_at__date__lte=data["created_to"])
+        if data.get("batch"):
+            leads = leads.filter(import_batch=data["batch"])
         return leads
+
+    def tabs(self, leads):
+        """Quick views by status and owner. The counts respect every other filter."""
+        status, employee = self.data.get("status") or None, self.data.get("employee") or None
+        others = {name: value for name, value in self.data.items() if name not in ("status", "employee")}
+        is_open = ~Q(status__in=CLOSED_STATUSES)
+        counts = LeadFilterForm(others, user=self.user).apply(leads).aggregate(
+            every=Count("pk"), open=Count("pk", filter=is_open), new=Count("pk", filter=Q(status=LeadStatus.NEW)),
+            converted=Count("pk", filter=Q(status=LeadStatus.CONVERTED)),
+            unassigned=Count("pk", filter=is_open & Q(assigned_to__isnull=True)),
+        )
+        tabs = [("All", "every", None, None), ("Open", "open", "OPEN", None), ("New", "new", "NEW", None), ("Converted", "converted", "CONVERTED", None)]
+        if self.user.is_admin:
+            tabs.insert(1, ("Unassigned", "unassigned", "OPEN", "none"))
+        return [
+            {"label": label, "count": counts[key], "status": s, "employee": e, "active": (s, e) == (status, employee)}
+            for label, key, s, e in tabs
+        ]
 
 
 class UploadForm(StyledFormMixin, forms.Form):
@@ -142,7 +167,9 @@ class DistributionForm(StyledFormMixin, forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["source"].choices = [("", "Any"), *source_choices()]
-        self.fields["employees"].queryset = User.objects.employees().active().select_related("profile")
+        self.fields["employees"].queryset = User.objects.employees().active().select_related("profile").annotate(
+            open_leads=Count("leads", filter=~Q(leads__status__in=CLOSED_STATUSES)),
+        ).order_by("full_name")
 
     def lead_ids(self):
         """Oldest leads first, high priority before the rest, so everyone gets a similar mix."""
@@ -167,5 +194,5 @@ class AssignForm(forms.Form):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["employee"].queryset = User.objects.employees().active()
-        self.fields["employee"].widget.attrs["class"] = "form-select form-select-sm"
+        self.fields["employee"].widget.attrs.update({"class": "form-select form-select-sm", "required": True})
         self.fields["note"].widget.attrs.update({"class": "form-control form-control-sm", "placeholder": "Note (optional)"})

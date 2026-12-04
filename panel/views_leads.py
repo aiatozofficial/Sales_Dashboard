@@ -1,8 +1,10 @@
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Count, F, Q
 from django.http import HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
+from django.template.defaultfilters import pluralize
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
@@ -12,7 +14,7 @@ from audit.services import record
 from config.web import paginate, render_results
 from leads import importing
 from leads.forms import AssignForm, DistributionForm, LeadFilterForm, LeadForm, MappingForm, UploadForm
-from leads.models import Lead, LeadImportBatch, LeadImportRow
+from leads.models import CLOSED_STATUSES, Lead, LeadImportBatch, LeadImportRow
 from leads.services import PlanChanged, assign_leads, distribute, eligible_employees, plan_distribution, plan_signature, unassign_leads
 from reports import catalog
 from reports.exporters import FORMATS, TooManyRows, export
@@ -27,7 +29,11 @@ def _filtered(request, data=None):
 def leads(request):
     form, items = _filtered(request)
     page = paginate(request, items.select_related("assigned_to").with_next_follow_up())
-    return render_results(request, "panel/leads.html", {"form": form, "page": page, "assign_form": AssignForm(), "formats": FORMATS})
+    return render_results(request, "panel/leads.html", {
+        "form": form, "page": page, "tabs": form.tabs(Lead.objects.visible_to(request.user)), "formats": FORMATS,
+        "assign_form": AssignForm(auto_id="assign_%s"), "assign_query": request.GET.urlencode(),
+        "waiting": Lead.objects.unassigned().open().count(),
+    })
 
 
 @admin_required
@@ -83,7 +89,7 @@ def lead_detail(request, pk):
     saved, forms = handle_lead_post(request, lead)
     if saved:
         return redirect("panel:lead_detail", pk=pk)
-    return render(request, "panel/lead_detail.html", {**lead_context(lead), **forms, "assign_form": AssignForm()})
+    return render(request, "panel/lead_detail.html", {**lead_context(lead), **forms, "assign_form": AssignForm(auto_id="assign_%s")})
 
 
 @admin_required
@@ -93,7 +99,10 @@ def lead_assign(request):
     back = request.POST.get("next", "")
     lead_id = back if back.isdecimal() else None
     query = "" if lead_id else request.META.get("QUERY_STRING", "")
-    target = reverse("panel:lead_detail", args=[lead_id]) if lead_id else f"{reverse('panel:leads')}?{query}"
+    if lead_id:
+        target = reverse("panel:lead_detail", args=[lead_id])
+    else:
+        target = f"{reverse('panel:distribution_manual' if back == 'distribution' else 'panel:leads')}?{query}"
 
     if request.POST.get("all_matching") == "1":
         filters, items = _filtered(request)
@@ -105,7 +114,7 @@ def lead_assign(request):
         messages.error(request, "Select at least one lead.")
     elif request.POST.get("action") == "unassign":
         moved = unassign_leads(ids, actor=request.user, request=request)
-        messages.success(request, f"{moved} lead(s) returned to the unassigned pool.")
+        messages.success(request, f"{moved} lead{pluralize(moved)} returned to the unassigned pool.")
     elif not form.is_valid() or not form.cleaned_data["employee"]:
         messages.error(request, "Choose an active employee.")
     else:
@@ -113,23 +122,49 @@ def lead_assign(request):
         try:
             moved = assign_leads(ids, employee, actor=request.user, note=form.cleaned_data["note"], request=request)
             same = len(ids) - moved
-            messages.success(request, f"{moved} lead(s) assigned to {employee}." + (f" {same} already belonged to them." if same else ""))
+            messages.success(request, f"{moved} lead{pluralize(moved)} assigned to {employee}." + (f" {same} already belonged to them." if same else ""))
         except ValidationError as error:
             messages.error(request, error.messages[0])
     return redirect(target)
 
 
+def _distribution_context(request):
+    """The figures above both ways of distributing, and the import being distributed, if any."""
+    number = request.POST.get("batch") or request.GET.get("batch") or ""
+    batch = LeadImportBatch.objects.filter(status=LeadImportBatch.Status.COMPLETED, pk=number).first() if number.isdecimal() else None
+    waiting = Lead.objects.unassigned().open()
+    total = waiting.count()
+    return {"batch": batch, "figures": {
+        "imported": Lead.objects.filter(import_batch__isnull=False).count(), "waiting": total,
+        "waiting_note": f"{waiting.filter(import_batch=batch).count()} from this import" if batch else "",
+        "employees": eligible_employees().count(), "held": Lead.objects.open().filter(assigned_to__isnull=False).count(),
+    }}
+
+
+@admin_required
+def distribution_manual(request):
+    """Pick unassigned leads by hand. The ticked leads are assigned by lead_assign."""
+    filters = request.GET.copy()
+    filters["employee"], filters["status"] = "none", "OPEN"
+    form, items = _filtered(request, filters)
+    page = paginate(request, items.select_related("assigned_to").with_next_follow_up())
+    return render_results(request, "panel/distribution_manual.html", {
+        **_distribution_context(request), "form": form, "page": page,
+        "assign_form": AssignForm(auto_id="assign_%s"), "assign_query": filters.urlencode(),
+    })
+
+
 @admin_required
 def distribution(request):
     """Step 1: choose leads and employees. Step 2: preview. Step 3: confirm the same plan."""
-    waiting = Lead.objects.unassigned().open().count()
+    context = _distribution_context(request)
     if request.method != "POST":
         form = DistributionForm(initial={
-            "employees": eligible_employees(), "batch": request.GET.get("batch"),
+            "employees": eligible_employees(), "batch": context["batch"],
         })
-        return render(request, "panel/distribution.html", {"form": form, "waiting": waiting})
+        return render(request, "panel/distribution.html", {**context, "form": form})
     form = DistributionForm(request.POST)
-    context = {"form": form, "waiting": waiting}
+    context["form"] = form
     if form.is_valid():
         ids = form.lead_ids()
         employees = list(form.cleaned_data["employees"])
@@ -145,10 +180,12 @@ def distribution(request):
             except PlanChanged:
                 messages.warning(request, "Leads or workloads changed since the preview. Please check the updated plan.")
             else:
-                messages.success(request, f"{len(ids)} lead(s) distributed among {sum(1 for s in shares if s.count)} employee(s).")
-                return redirect("panel:leads")
+                receivers = sum(1 for s in shares if s.count)
+                messages.success(request, f"{len(ids)} lead{pluralize(len(ids))} distributed among {receivers} employee{pluralize(receivers)}.")
+                batch = form.cleaned_data["batch"]
+                return redirect(reverse("panel:leads") + (f"?batch={batch.pk}" if batch else ""))
         shares = plan_distribution(ids, employees)
-        context.update(shares=shares, total=len(ids), signature=plan_signature(shares))
+        context.update(shares=shares, total=len(ids), signature=plan_signature(shares), highest=max(s.new_workload for s in shares))
     return render(request, "panel/distribution.html", context)
 
 
@@ -157,8 +194,13 @@ def distribution(request):
 
 @admin_required
 def imports(request):
-    batches = LeadImportBatch.objects.select_related("uploaded_by")
-    return render_results(request, "panel/imports.html", {"page": paginate(request, batches)})
+    batches = LeadImportBatch.objects.select_related("uploaded_by").annotate(
+        skipped=F("duplicate_count") + F("invalid_count"),
+        waiting=Count("leads", filter=Q(leads__assigned_to__isnull=True) & ~Q(leads__status__in=CLOSED_STATUSES)),
+    ).order_by("-uploaded_at")
+    return render_results(request, "panel/imports.html", {
+        "page": paginate(request, batches), "waiting": Lead.objects.unassigned().open().count(),
+    })
 
 
 @admin_required
@@ -211,7 +253,7 @@ def import_detail(request, pk):
     rows = batch.rows.filter(result=show)
     return render_results(request, "panel/import_detail.html", {
         "batch": batch, "tabs": tabs, "show": show, "valid": valid, "page": paginate(request, rows, 50),
-        "is_preview": batch.status == batch.Status.PREVIEW,
+        "is_preview": batch.status == batch.Status.PREVIEW, "waiting": batch.leads.unassigned().open().count(),
     })
 
 
@@ -227,9 +269,7 @@ def import_confirm(request, pk):
     except IntegrityError:
         messages.error(request, "Some of these leads were added by someone else a moment ago. Please confirm again.")
     else:
-        messages.success(request, f"{batch.imported_count} lead(s) imported.")
-        if batch.imported_count:
-            return redirect(f"{reverse('panel:distribution')}?batch={pk}")
+        messages.success(request, f"{batch.imported_count} lead{pluralize(batch.imported_count)} imported.")  # the result page leads on to distribution
     return redirect("panel:import_detail", pk=pk)
 
 

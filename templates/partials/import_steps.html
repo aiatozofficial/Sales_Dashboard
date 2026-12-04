@@ -1,0 +1,7 @@
+<ol class="steps" aria-label="Import steps">
+  <li class="{% if step > 1 %}done{% else %}current{% endif %}" {% if step == 1 %}aria-current="step"{% endif %}>Upload file</li>
+  <li class="{% if step > 2 %}done{% elif step == 2 %}current{% endif %}" {% if step == 2 %}aria-current="step"{% endif %}>Match columns</li>
+  <li class="{% if step > 3 %}done{% elif step == 3 %}current{% endif %}" {% if step == 3 %}aria-current="step"{% endif %}>Review records</li>
+  <li class="{% if step > 4 %}done{% elif step == 4 %}current{% endif %}" {% if step == 4 %}aria-current="step"{% endif %}>Import result</li>
+  <li class="{% if step == 5 %}current{% endif %}" {% if step == 5 %}aria-current="step"{% endif %}>Distribute</li>
+</ol>

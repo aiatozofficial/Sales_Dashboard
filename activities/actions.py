@@ -33,5 +33,6 @@ def lead_context(lead):
     return {
         "lead": lead,
         "pending": lead.follow_ups.pending().select_related("employee").first(),
+        "assignment": lead.assignments.filter(ended_at__isnull=True).select_related("assigned_by").first(),
         "timeline": lead_timeline(lead),
     }

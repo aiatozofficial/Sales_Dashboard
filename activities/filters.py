@@ -5,7 +5,7 @@ from reports.periods import PeriodForm
 
 from .models import ActivityType, Outcome
 
-BUCKETS = [("today", "Today"), ("upcoming", "Upcoming"), ("pending", "All pending"), ("overdue", "Overdue"), ("completed", "Completed")]
+BUCKETS = [("overdue", "Overdue"), ("today", "Today"), ("upcoming", "Upcoming"), ("pending", "All pending"), ("completed", "Completed")]
 
 
 class ActivityFilterForm(PeriodForm):
@@ -31,9 +31,13 @@ class ActivityFilterForm(PeriodForm):
 
 
 def bucket_tabs(follow_ups, active):
-    """Tabs with counts, and the follow-ups of the chosen tab."""
-    tabs = [{"key": key, "label": label, "count": follow_ups.bucket(key).count(), "active": key == active} for key, label in BUCKETS]
-    rows = follow_ups.bucket(active).select_related("lead", "employee")
+    """Tabs with counts, and the follow-ups of the chosen tab. A late one is under Overdue, not also under Today."""
+    def bucket(key):
+        return follow_ups.later_today() if key == "today" else follow_ups.bucket(key)
+
+    tabs = [{"key": key, "label": label, "count": bucket(key).count(), "active": key == active} for key, label in BUCKETS]
+    tabs[0]["alert"] = tabs[0]["count"] > 0
+    rows = bucket(active).select_related("lead", "employee")
     return tabs, rows.order_by("-closed_at" if active == "completed" else "due_at")
 
 

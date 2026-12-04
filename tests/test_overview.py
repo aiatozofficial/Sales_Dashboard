@@ -30,7 +30,7 @@ class OverviewTests(AppTestCase):
         with mock.patch("django.utils.timezone.now", return_value=noon):
             response = self.client.get(reverse("workspace:dashboard"))
         self.assertEqual(list(response.context["due"]), [yesterday, earlier_today, later_today])
-        self.assertEqual((response.context["due_count"], response.context["today_count"], response.context["m"]["overdue"]), (3, 2, 2))
+        self.assertEqual((response.context["due_count"], response.context["today_count"], response.context["m"]["overdue"]), (3, 1, 2))
         self.assertNotContains(response, leads[4].customer_name + "<")
 
     def test_admin_period_changes_period_figures_but_not_current_ones(self):
