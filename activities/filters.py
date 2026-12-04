@@ -41,6 +41,9 @@ def bucket_tabs(follow_ups, active):
     return tabs, rows.order_by("-closed_at" if active == "completed" else "due_at")
 
 
-def chosen_bucket(request):
+def chosen_bucket(request, follow_ups):
+    """The chosen tab. Without a choice, the first one with something to do."""
     value = request.GET.get("show", "")
-    return value if value in dict(BUCKETS) else "pending"
+    if value in dict(BUCKETS):
+        return value
+    return next((key for key in ("overdue", "today", "upcoming") if follow_ups.bucket(key).exists()), "today")

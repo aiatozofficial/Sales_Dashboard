@@ -41,10 +41,11 @@ def activity(request):
 
 @admin_required
 def follow_ups(request):
-    show, employee = chosen_bucket(request), request.GET.get("employee", "")
+    employee = request.GET.get("employee", "")
     items = FollowUp.objects.all()
     if employee.isdecimal():
         items = items.filter(employee=employee)
+    show = chosen_bucket(request, items)
     tabs, rows = bucket_tabs(items, show)
     return render_results(request, "panel/follow_ups.html", {
         "tabs": tabs, "show": show, "page": paginate(request, rows), "employee": employee,

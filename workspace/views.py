@@ -56,8 +56,9 @@ def lead_detail(request, pk):
 
 @employee_required
 def follow_ups(request):
-    show = chosen_bucket(request)
-    tabs, rows = bucket_tabs(_my_follow_ups(request), show)
+    mine = _my_follow_ups(request)
+    show = chosen_bucket(request, mine)
+    tabs, rows = bucket_tabs(mine, show)
     return render_results(request, "workspace/follow_ups.html", {"tabs": tabs, "show": show, "page": paginate(request, rows)})
 
 

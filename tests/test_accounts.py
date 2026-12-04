@@ -94,7 +94,7 @@ class EmployeeFormTests(AccountCase):
         self.assertEqual(self.client.post(url, data).status_code, 302)
         self.ann.refresh_from_db()
         self.assertEqual((self.ann.full_name, self.ann.profile.department, self.ann.is_active), ("Ann Lee", "Service", False))
-        self.assertEqual(AuditLog.objects.get(action="account.updated").metadata["changes"], {"full_name": ["Ann", "Ann Lee"], "department": ["", "Service"]})
+        self.assertEqual(AuditLog.objects.get(action="account.updated").metadata["changes"], {"Full name": ["Ann", "Ann Lee"], "Department": ["", "Service"]})
         self.assertEqual(AuditLog.objects.filter(action="account.deactivated", actor=self.admin, object_id=str(self.ann.pk)).count(), 1)
         self.client.post(url, data)
         self.assertEqual(AuditLog.objects.filter(action__startswith="account.").count(), 2)  # nothing changed, nothing logged
@@ -209,7 +209,8 @@ class PrivilegeTests(AccountCase):
         self.assertEqual((nina.role, nina.is_superuser, nina.state, nina.username), ("ADMIN", False, "invited", None))
         self.assertRedirects(self.set_password(response.context["link"]), reverse("login"))
         self.client.post(reverse("panel:administrator_edit", args=[nina.pk]), {"full_name": "Nina", "email": "nina@x.test", "role": "SUPER_ADMIN"})
-        self.assertEqual(AuditLog.objects.get(action="account.updated").metadata["changes"], {"role": ["ADMIN", "SUPER_ADMIN"]})
+        self.assertEqual(AuditLog.objects.get(action="account.updated").metadata["changes"], {"Role": ["ADMIN", "SUPER_ADMIN"]})
+        self.assertContains(self.client.get(reverse("panel:audit_log")), "ADMIN → SUPER_ADMIN")
         self.client.post(reverse("panel:account_status", args=[nina.pk]), {"active": "0"})
         self.assertFalse(self.login("nina@x.test"))
         self.assertEqual(self.client.post(reverse("panel:account_status", args=[self.owner.pk]), {"active": "0"}).status_code, 403)

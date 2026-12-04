@@ -3,7 +3,7 @@
   <thead><tr><th>Due</th><th>Customer</th>{% if user.is_admin %}<th>Employee</th>{% endif %}<th>Lead status</th><th class="wide-only">Remarks</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
   <tbody>
   {% for f in rows %}{% if user.is_admin %}{% url 'panel:lead_detail' f.lead_id as lead_url %}{% else %}{% url 'workspace:lead_detail' f.lead_id as lead_url %}{% endif %}<tr>
-    <td class="nowrap title">{{ f.due_at|date:"d M Y, g:i A" }}{% if f.is_overdue %}<div class="small late">{{ f.due_at|timesince }} late</div>{% elif f.closed_at %}<div class="muted small">Completed {{ f.closed_at|date:"d M, g:i A" }}</div>{% endif %}</td>
+    <td class="nowrap title">{% include "partials/due_badge.html" %}<div class="mt-1">{{ f.due_at|date:"d M Y, g:i A" }}</div>{% if f.is_overdue %}<div class="small late">{{ f.due_at|timesince }} late</div>{% elif f.closed_at %}<div class="muted small">Completed {{ f.closed_at|date:"d M, g:i A" }}</div>{% endif %}</td>
     <td data-label="Customer"><div><a class="fw-semibold" href="{{ lead_url }}">{{ f.lead.customer_name }}</a><div class="small"><a class="muted" href="tel:{{ f.lead.phone }}">{{ f.lead.phone }}</a></div></div></td>
     {% if user.is_admin %}<td data-label="Employee">{{ f.employee }}</td>{% endif %}
     <td data-label="Lead status">{% include "partials/status.html" with lead=f.lead %}</td>

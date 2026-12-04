@@ -94,10 +94,9 @@ def update_account(form, *, actor, request=None):
         user.profile.save(update_fields=form.PROFILE_FIELDS)
         if form.cleaned_data["is_active"] != user.is_active:
             set_active(user, form.cleaned_data["is_active"], actor=actor, request=request)
-    changes = {name: [str(before[name] or ""), str(form.cleaned_data[name] or "")] for name in form.changed_data if name != "is_active"}
+    changes = {str(form[name].label): [str(before[name] or ""), str(form.cleaned_data[name] or "")] for name in form.changed_data if name != "is_active"}
     if changes:
-        labels = ", ".join(str(form[name].label).lower() if name != "employee_id" else "employee ID" for name in changes)
-        record(actor, "account.updated", user, f"Updated {user}: {labels}", metadata={"changes": changes}, request=request)
+        record(actor, "account.updated", user, f"Updated {user}: {', '.join(changes)}", metadata={"changes": changes}, request=request)
     return user
 
 

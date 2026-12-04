@@ -1,6 +1,6 @@
 {% extends "workspace/base.html" %}
-{% block title %}Follow-ups{% endblock %}
+{% block title %}My follow-ups{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Follow-ups</h1></div>
+<div class="page-head"><h1>My follow-ups</h1></div>
 <div class="card" id="results">{% partialdef results inline %}{% include "partials/tabs.html" %}{% include "partials/follow_up_table.html" with rows=page %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
 {% endblock %}

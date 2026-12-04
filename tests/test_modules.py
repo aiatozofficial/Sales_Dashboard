@@ -114,6 +114,19 @@ class ActivityAndFollowUpPageTests(ModuleTestCase):
         ids = [lead.pk for lead in leads]
         self.assertEqual(groups, {"overdue": ids[:2], "today": ids[2:3], "upcoming": ids[3:], "pending": ids, "completed": []})
 
+    def test_follow_ups_open_on_the_first_tab_with_something_to_do(self):
+        later, late = self.make_leads(2)
+        assign_leads([later.pk, late.pk], self.ann, actor=self.admin)
+        def shown(**query):
+            return self.open("workspace:follow_ups", user=self.ann, **query).context["show"]
+
+        self.assertEqual(shown(), "today")
+        FollowUp.objects.create(lead=later, employee=self.ann, due_at=timezone.now() + timedelta(days=3), created_by=self.ann)
+        self.assertEqual(shown(), "upcoming")
+        FollowUp.objects.create(lead=late, employee=self.ann, due_at=timezone.now() - timedelta(days=3), created_by=self.ann)
+        self.assertEqual((shown(), shown(show="pending"), shown(show="nonsense")), ("overdue", "pending", "overdue"))
+        self.assertEqual(self.open("panel:follow_ups", employee=self.bob.pk).context["show"], "today")
+
     def test_totals_follow_the_filters(self):
         lead, other = self.make_leads(2)
         assign_leads([lead.pk], self.ann, actor=self.admin)
