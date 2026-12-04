@@ -281,7 +281,7 @@ a.metric:hover { background: var(--surface-2); text-decoration: none; }
 .table-responsive { background: linear-gradient(to right, var(--surface) 30%, transparent) left / 40px 100%, linear-gradient(to left, var(--surface) 30%, transparent) right / 40px 100%, linear-gradient(to right, rgba(11, 46, 66, 0.14), transparent) left / 12px 100%, linear-gradient(to left, rgba(11, 46, 66, 0.14), transparent) right / 12px 100%; background-repeat: no-repeat; background-attachment: local, local, scroll, scroll; }
 
 /* Secondary details that only fit on wide screens */
-@media (min-width: 768px) and (max-width: 1199.98px) { .wide-only { display: none !important; } }
+@media (min-width: 768px) and (max-width: 1199.98px) { .wide-only { display: none !important; } .table.stack > :not(caption) > * > * { padding-left: 8px; padding-right: 8px; } .table.stack > * > tr > :first-child { padding-left: var(--inset); } }
 /* On phones, rows of a .stack table become cards. Cells show the column name from data-label. */
 @media (max-width: 767.98px) {
   .stack, .stack tbody, .stack tr { display: block; }
