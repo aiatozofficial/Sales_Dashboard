@@ -46,7 +46,7 @@ def build(request, own=None):
         rows = metrics.employee_metrics(period)
         sort = request.GET.get("sort") if request.GET.get("sort") in COMPARISON else ""
         if sort:
-            rows.sort(key=lambda row: row[sort], reverse=True)
+            rows.sort(key=lambda row: -1 if row[sort] is None else row[sort], reverse=True)
         shown = charts.employee_charts([row for row in rows if row["employee"].is_active or row["active_leads"] or row["interactions"]], period)
         chosen, download = request.GET.get("compare") if request.GET.get("compare") in charts.COMPARE else "", "performance"
         context.update(rows=rows, sort=sort, columns=COMPARISON, team=metrics.team_metrics(period))

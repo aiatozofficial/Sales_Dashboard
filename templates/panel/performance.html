@@ -3,6 +3,6 @@
 {% block content %}
 <div class="page-head"><h1>Performance analytics</h1><div class="actions"><a class="btn btn-outline-secondary" data-keep-query data-unit-link href="{% url 'panel:report' download %}?period=30d"><i class="bi bi-download" aria-hidden="true"></i> Download</a></div></div>
 {% include "partials/analytics.html" %}
-{% if pipeline %}<p class="muted small">Of the {{ pipeline.received }} lead{{ pipeline.received|pluralize }} received in this period, {{ pipeline.assigned }} {{ pipeline.assigned|pluralize:"has,have" }} an owner, {{ pipeline.in_follow_up }} {{ pipeline.in_follow_up|pluralize:"is,are" }} being followed up and {{ pipeline.converted }} ({{ pipeline.conversion_rate }}%) {{ pipeline.converted|pluralize:"has,have" }} been converted so far.</p>{% endif %}
+{% if pipeline.received %}<p class="muted small">Of the {{ pipeline.received }} lead{{ pipeline.received|pluralize }} received in this period, {{ pipeline.assigned }} {{ pipeline.assigned|pluralize:"has,have" }} an owner, {{ pipeline.in_follow_up }} {{ pipeline.in_follow_up|pluralize:"is,are" }} being followed up and {{ pipeline.converted }} ({{ pipeline.conversion_rate }}%) {{ pipeline.converted|pluralize:"has,have" }} been converted so far.</p>{% endif %}
 {% endblock %}
 {% block scripts %}{% include "partials/chart_scripts.html" %}{% endblock %}

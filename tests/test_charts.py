@@ -122,6 +122,13 @@ class ChartTests(AppTestCase):
             self.assertNotIn("people", page.context["chart"]["charts"][0]["data"])
             self.assertIn(page.context["section"], ("calls", "conversions", "statuses", "followups"))
 
+    def test_reports_leave_a_share_of_nothing_empty(self):
+        self.make_employee("New")
+        self.client.force_login(self.admin)
+        lines = self.client.get(reverse("panel:report_download", args=["performance"]), {"format": "csv", "period": "all"}).getvalue().decode("utf-8-sig").splitlines()
+        row = dict(zip(lines[0].split(","), next(line for line in lines if line.startswith("E-NEW")).split(",")))
+        self.assertEqual((row["Calls attempted"], row["Connection rate %"], row["Conversion rate %"]), ("0", "", ""))
+
     def test_overview_card(self):
         card = charts.overview_card()
         self.assertEqual([c["name"] for c in card["charts"]], ["Calls", "Conversions"])

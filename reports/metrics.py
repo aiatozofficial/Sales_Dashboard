@@ -37,7 +37,8 @@ COLUMNS = {
 
 
 def percent(part, whole):
-    return round(100 * part / whole, 1) if whole else 0.0
+    """A share of nothing is unknown (None), not 0%."""
+    return round(100 * part / whole, 1) if whole else None
 
 
 def _activity_counts():

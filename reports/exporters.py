@@ -20,8 +20,10 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, TableStyle
+from reportlab.platypus import Image, LongTable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+NAVY = "0B2E42"
+LOGO = settings.BASE_DIR / "static" / "img" / "logo.png"
 FORMATS = {"xlsx": "Excel (.xlsx)", "csv": "CSV (.csv)", "pdf": "PDF (.pdf)"}
 
 
@@ -77,7 +79,7 @@ def to_xlsx(report, filename):
     def header(name):
         cell = WriteOnlyCell(sheet, value=name)
         cell.font = Font(bold=True, color="FFFFFF")
-        cell.fill = PatternFill("solid", fgColor="1F3A5F")
+        cell.fill = PatternFill("solid", fgColor=NAVY)
         cell.alignment = Alignment(vertical="center")
         return cell
 
@@ -127,8 +129,8 @@ def to_pdf(report, filename):
     size = 8 if len(report.columns) <= 9 else 6.5 if len(report.columns) <= 13 else 5.5
     cell = ParagraphStyle("cell", fontName=regular, fontSize=size, leading=size * 1.25, splitLongWords=True)
     head = ParagraphStyle("head", parent=cell, fontName=bold, textColor=colors.white)
-    title = ParagraphStyle("title", fontName=bold, fontSize=16, leading=20)
-    note = ParagraphStyle("note", fontName=regular, fontSize=9, leading=12, textColor=colors.HexColor("#555555"))
+    title = ParagraphStyle("title", fontName=bold, fontSize=16, leading=20, textColor=colors.HexColor(f"#{NAVY}"))
+    note = ParagraphStyle("note", fontName=regular, fontSize=9, leading=12, textColor=colors.HexColor("#526A78"))
 
     texts = [[display(value)[:600] for value in row] for row in report.rows()]
     page = landscape(A4)
@@ -145,10 +147,10 @@ def to_pdf(report, filename):
     data += [[Paragraph(escape(text).replace("\n", "<br/>"), cell) for text in row] for row in texts]
     table = LongTable(data, colWidths=widths, repeatRows=1)
     table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1F3A5F")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(f"#{NAVY}")),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F5F7FA")]),
-        ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor("#D5DAE1")),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F3F7F9")]),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor("#DDE7EC")),
         ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3),
         ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
     ]))
@@ -156,16 +158,22 @@ def to_pdf(report, filename):
     def footer(canvas, document):
         canvas.saveState()
         canvas.setFont(regular, 8)
-        canvas.setFillColor(colors.HexColor("#777777"))
+        canvas.setFillColor(colors.HexColor("#526A78"))
         canvas.drawString(12 * mm, 8 * mm, report.title)
         canvas.drawRightString(page[0] - 12 * mm, 8 * mm, f"Page {document.page}")
         canvas.restoreState()
 
     rows = len(texts)
-    story = [
+    heading = [
         Paragraph(escape(report.title), title),
         Paragraph(escape(report.filter_summary), note),
         Paragraph(f"{rows:,} row{'' if rows == 1 else 's'}. Generated {display(timezone.now())}", note),
+    ]
+    logo = Image(LOGO, height=17 * mm, width=17 * mm * 572 / 371, mask="auto")
+    story = [
+        Table([[heading, logo]], colWidths=[available - 32 * mm, 32 * mm], style=[
+            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("ALIGN", (1, 0), (1, 0), "RIGHT"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+            ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]),
         Spacer(1, 5 * mm),
         table if texts else Paragraph("No records match these filters.", note),
     ]

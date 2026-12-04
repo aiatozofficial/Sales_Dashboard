@@ -382,7 +382,7 @@ def _productivity(filters):
         worked = days.get(r["employee"].pk, 0)
 
         def per_day(value, worked=worked):
-            return round(value / worked, 1) if worked else 0
+            return round(value / worked, 1) if worked else None
 
         rows.append([r["employee"].profile.employee_id, r["employee"].full_name, worked, r["calls"], per_day(r["calls"]),
                      r["connect_rate"], r["interactions"], per_day(r["interactions"]), per_day(r["contacted"])])

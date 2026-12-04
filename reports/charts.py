@@ -54,10 +54,6 @@ def table(first, labels, columns, totals=None):
     return {"first": first, "labels": labels, "columns": [{"name": name, "values": values} for name, values in columns], "totals": totals}
 
 
-def rate(part, whole):
-    return metrics.percent(part, whole) if whole else None
-
-
 def percent_text(value):
     return None if value is None else f"{value:g}%"
 
@@ -114,7 +110,7 @@ def _activity_rows(period, unit, employee, brief=False):
     if unit == "day" and len(rows) > 1 and rows[-1]["start"] == timezone.localdate() and not any(v for k, v in rows[-1].items() if k not in ("start", "label")):
         rows.pop()
     for row in rows:
-        row["share"] = rate(row["connections"], row["calls"])
+        row["share"] = metrics.percent(row["connections"], row["calls"])
     return rows
 
 
@@ -132,7 +128,7 @@ def activity_charts(period, totals, employee=None):
                 ("Assigned", _column(rows, "assigned")), ("Qualified", _column(rows, "qualified")), ("Converted", _column(rows, "converted"))]
 
     frames = _frames(period, employee, units_for(period, employee), _activity_rows, CALLS + RESULTS + share, columns)
-    sums = [totals["calls"], totals["connections"], percent_text(rate(totals["connections"], totals["calls"])), totals["contacted"],
+    sums = [totals["calls"], totals["connections"], percent_text(metrics.percent(totals["connections"], totals["calls"])), totals["contacted"],
             totals["follow_ups_completed"], totals["assigned"], totals["qualified"], totals["converted"]]
 
     def part(measures, shown):
@@ -172,7 +168,7 @@ def follow_up_chart(period, employee=None, *, over_time=True, by_employee=None, 
     if over_time:
         def columns(rows):
             return [*((name, _column(rows, key)) for key, name, _ in OUTCOMES),
-                    ("Completed", [percent_text(rate(r["done"], r["done"] + r["missed"])) for r in rows])]
+                    ("Completed", [percent_text(metrics.percent(r["done"], r["done"] + r["missed"])) for r in rows])]
 
         frames = _frames(period, employee, units_for(period, employee), metrics.follow_up_trend, OUTCOMES, columns)
         for frame in frames:
@@ -222,7 +218,7 @@ def lead_status_chart(leads, user, employee=None, by_employee=None, views=None, 
     data = {
         "main": {"series": [{"key": "n", "name": "Leads", "colors": [color[status] for status in LeadStatus]}], "frames": [{
             "key": "all", "labels": names, "links": links, "values": {"n": numbers},
-            "table": {**table("Status", names, [("Leads", numbers), ("Share", [percent_text(rate(n, total)) for n in numbers])], [total, percent_text(rate(total, total))]), "links": links},
+            "table": {**table("Status", names, [("Leads", numbers), ("Share", [percent_text(metrics.percent(n, total)) for n in numbers])], [total, percent_text(metrics.percent(total, total))]), "links": links},
         }]},
         "stages": {"series": [{"key": "n", "name": "Leads", "colors": [s["color"] for s in groups]}], "ring": {"value": f"{total:,}", "label": "leads", "share": True}, "frames": [{
             "key": "all", "labels": [s["name"] for s in groups], "links": [lead_list(user, status=s["key"], **only) for s in groups], "values": {"n": [s["count"] for s in groups]},
