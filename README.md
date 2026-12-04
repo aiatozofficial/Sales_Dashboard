@@ -51,16 +51,20 @@ Sign-in failures are counted from the audit log, so the protection also works af
 
 | Folder | Contents |
 |---|---|
-| `accounts` | User model, roles, sign-in, employee profiles |
+| `accounts` | User model, roles, sign-in (`backends.py`, `throttle.py`), employee IDs and setup links (`services.py`) |
 | `leads` | Leads, importing (`importing.py`), assignment and distribution (`services.py`) |
 | `activities` | Interactions and follow-ups (`services.py`) |
-| `reports` | Performance figures (`metrics.py`), report list (`catalog.py`), Excel/CSV/PDF (`exporters.py`) |
+| `reports` | Performance figures (`metrics.py`), analytics pages (`analytics.py`), chart data (`charts.py`), report list (`catalog.py`), Excel/CSV/PDF (`exporters.py`) |
 | `audit` | Append-only audit log |
 | `panel` / `workspace` | Admin pages / employee pages |
 | `tests` | `python manage.py test tests` |
 
 The menu and breadcrumbs are defined in `accounts/templatetags/navigation.py`. Colours, text sizes and spacing are the
-variables at the top of `static/css/app.css`; use those instead of new values.
+variables at the top of `static/css/app.css`; use those instead of new values. The logo is `static/img/logo.png`.
+
+Charts: `reports/charts.py` describes each chart once, with its figures and the chart types it offers, and
+`static/js/charts.js` draws it. A chart type is only another view of the same figures. To offer a new one, add it to
+`VIEWS` in `charts.py` and to the drawing code.
 
 Rules worth keeping when extending it:
 
@@ -75,12 +79,27 @@ Rules worth keeping when extending it:
   moment, even if an administrator records the change. A conversion stops counting if the lead later leaves Converted.
 - **Conversion rate** on performance pages: of the leads assigned in the period, the share converted so far. Under
   "Leads received": of the leads received in the period.
-- **Overview pages**: "Right now" figures ignore the date filter; "In the period" figures follow it.
+- **Overview pages**: the cards show the situation right now. Each chart names its own period.
+- **Follow-up completion**: of the follow-ups due in the period up to now, the share completed. "On time" means on the
+  due day or earlier. "Follow-ups completed" counts by the day of completion, so the two numbers can differ.
+- **Lead stages**: In progress is Call Attempted, Connected, Interested and Follow-up Required. Closed without sale is
+  Not Interested, Invalid and Lost.
+- **A share of nothing** (no calls, no leads assigned) is shown as a dash and left empty in downloads, never as 0%.
 - **Follow-up pages**: Overdue, Today and Upcoming never overlap and add up to All pending. A follow-up missed earlier
   today is under Overdue. The "Today's follow-ups" report lists everything pending that is due today, late or not.
 - **Active leads / workload**: all statuses except Converted, Not Interested, Invalid and Lost.
 - **Duplicate**: same phone number (ignoring formatting and the home country code) or same email as an existing lead
   or an earlier row in the file. Set the country with `DEFAULT_COUNTRY_CODE` and `NATIONAL_NUMBER_LENGTH`.
+
+## Accounts
+
+- People sign in with their email address, username or employee ID. An employee ID and a username are made automatically
+  unless you enter your own; both are unique in the database.
+- A new account has no password. The administrator sends its owner a link that works once, within 3 days
+  (`PASSWORD_RESET_TIMEOUT`). Resetting a password ends the old password and all sessions at once and gives a new link.
+  There is no mail server, so "forgot password" goes through an administrator.
+- An Admin manages employees. Only a Super Admin manages administrators and reads the audit log.
+- Five failed sign-ins for one account from one address, or 40 from one address, pause sign-in there for 15 minutes.
 
 ## Limits
 

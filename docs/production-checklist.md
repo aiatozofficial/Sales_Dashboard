@@ -53,7 +53,7 @@ By hand, on the sample data. These are the areas where PostgreSQL behaves differ
 |---|---|
 | Two administrators confirm a distribution of the same unassigned leads at the same moment | Each lead gets one owner. Nothing is assigned twice and no error page appears |
 | Two people save an interaction on the same lead at the same moment | Both appear in the timeline, and the lead shows the later status |
-| Log an interaction between midnight and 5:30 am India time, then open Performance > Trends and the activity report | It is counted on the correct local day |
+| Log an interaction between midnight and 5:30 am India time, then open Performance analytics > Call activity (daily) and the activity report | It is counted on the correct local day |
 | Sort leads and employees by name, with capitals, small letters and accents mixed | The order is sensible. It may differ slightly from SQLite |
 | Search with capitals, small letters, part of a phone number, `%` and `_` | The same leads are found as on SQLite |
 | Import a file with invalid rows, duplicates and long text | Clear messages for each row, and no half-finished import |
