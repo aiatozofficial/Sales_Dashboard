@@ -1,17 +1,50 @@
 {% extends "panel/base.html" %}
-{% load humanize %}
+{% load humanize navigation %}
 {% block title %}Overview{% endblock %}
 {% block content %}
 {% url 'panel:leads' as leads_url %}{% url 'panel:follow_ups' as follow_url %}{% url 'panel:employees' as people_url %}{% url 'panel:performance' as analytics_url %}
-<div class="page-head"><h1>Overview</h1><div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload" aria-hidden="true"></i> Import leads</a><a class="btn btn-primary" href="{% url 'panel:lead_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add lead</a></div></div>
+<div class="page-head">
+  <div>
+    <h1>Overview</h1>
+    <span class="muted small">Live pipeline snapshot &amp; team results for {{ period_label|lower }}</span>
+  </div>
+  <div class="actions">
+    <div class="seg" role="group" aria-label="Overview period">
+      {% for key, label in period_choices %}
+      <a class="seg-link" href="{% url 'panel:dashboard' %}?period={{ key }}" aria-pressed="{% if key == period_key %}true{% else %}false{% endif %}">{{ label }}</a>
+      {% endfor %}
+    </div>
+    <a class="btn btn-outline-secondary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload" aria-hidden="true"></i> Import leads</a>
+    <a class="btn btn-primary" href="{% url 'panel:lead_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add lead</a>
+  </div>
+</div>
+
+{% if waiting %}
+<div class="notice">
+  <i class="bi bi-inbox" aria-hidden="true"></i>
+  <span><strong>{{ waiting|intcomma }} open lead{{ waiting|pluralize }} waiting for an owner.</strong> Distribute them evenly among active employees.</span>
+  <a class="btn btn-sm btn-primary end" href="{% url 'panel:distribution' %}"><i class="bi bi-diagram-3" aria-hidden="true"></i> Distribute leads</a>
+</div>
+{% endif %}
+
 <div class="sums">
-  {% include "partials/summary_card.html" with label="Employees" value=employees icon="people" url=people_url %}
+  {% include "partials/summary_card.html" with label="Employees" value=employees icon="people" url=people_url note=active_employees|stringformat:"d active" %}
   {% include "partials/summary_card.html" with label="Total leads" value=total_leads icon="person-lines-fill" url=leads_url %}
   {% include "partials/summary_card.html" with label="Active leads" value=active_leads icon="activity" url=leads_url|add:"?status=OPEN" %}
   {% include "partials/summary_card.html" with label="Converted leads" value=converted_leads icon="trophy" tone="lime" url=leads_url|add:"?status=CONVERTED" %}
-  {% include "partials/summary_card.html" with label="Pending follow-ups" value=pending icon="calendar-check" tone="yellow" url=follow_url|add:"?show=pending" %}
+  {% include "partials/summary_card.html" with label="Pending follow-ups" value=pending icon="calendar-check" tone="yellow" url=follow_url|add:"?show=pending" note=today_due|stringformat:"d due today" %}
   {% include "partials/summary_card.html" with label="Overdue follow-ups" value=overdue icon="exclamation-triangle" tone="red" url=follow_url|add:"?show=overdue" %}
 </div>
+
+<div class="metrics">
+  {% include "partials/metric.html" with label="Calls attempted" value=team.calls note=period_label %}
+  {% include "partials/metric.html" with label="Successful connections" value=team.connections note=team.connect_rate|stringformat:"s%% connect rate" %}
+  {% include "partials/metric.html" with label="Leads contacted" value=team.contacted note=team.interactions|stringformat:"d total interactions" %}
+  {% include "partials/metric.html" with label="Qualified leads" value=team.qualified note=period_label %}
+  {% if team.assigned %}{% include "partials/metric.html" with label="Conversion rate" value=team.conversion_rate suffix="%" note=team.assigned|stringformat:"d assigned" %}{% else %}{% include "partials/metric.html" with label="Conversion rate" value="–" note="No leads assigned" %}{% endif %}
+  {% include "partials/metric.html" with label="Unassigned open" value=waiting url=leads_url|add:"?employee=none&status=OPEN" note="Ready to distribute" %}
+</div>
+
 <div class="overview">
   {% include "partials/chart.html" with chart=activity class="w8" %}
   {% include "partials/chart.html" with chart=follow_ups class="w4" %}
@@ -24,11 +57,29 @@
     </div>
   </section>
   <section class="card w6">
-    <header class="card-head"><h2>Top employees</h2><span class="muted small">Last 30 days</span><a class="end small" href="{{ analytics_url }}?view=employees">Compare all</a></header>
+    <header class="card-head"><h2>Top employees</h2><span class="muted small">{{ period_label }}</span><a class="end small" href="{{ analytics_url }}?view=employees&amp;period={{ period_key }}">Compare all</a></header>
     {% if rows %}<table class="table">
-      <thead><tr><th>Employee</th><th class="num">Calls</th><th class="num">Qualified</th><th class="num">Converted</th></tr></thead>
-      <tbody>{% for r in rows %}<tr><td><a href="{% url 'panel:employee_detail' r.employee.pk %}">{{ r.employee }}</a></td><td class="num">{{ r.calls }}</td><td class="num">{{ r.qualified }}</td><td class="num">{{ r.converted }}</td></tr>{% endfor %}</tbody>
-    </table>{% else %}<div class="empty"><i class="bi bi-people" aria-hidden="true"></i>{% if employees %}No results in the last 30 days.{% else %}No employees yet. <a href="{% url 'panel:employee_create' %}">Add one</a>{% endif %}</div>{% endif %}
+      <thead><tr><th>Employee</th><th class="num">Calls</th><th class="num">Qualified</th><th class="num">Converted</th><th class="num">Conv. %</th></tr></thead>
+      <tbody>{% for r in rows %}<tr>
+        <td><a class="person-cell" href="{% url 'panel:employee_detail' r.employee.pk %}"><span class="avatar avatar-sm {{ r.employee.pk|avatar_tone }}" aria-hidden="true">{{ r.employee.initials }}</span><span>{{ r.employee }}</span></a></td>
+        <td class="num">{{ r.calls }}</td><td class="num">{{ r.qualified }}</td><td class="num fw-semibold">{{ r.converted }}</td>
+        <td class="num muted">{% if r.assigned %}{{ r.conversion_rate }}%{% else %}–{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+    </table>{% else %}<div class="empty"><i class="bi bi-people" aria-hidden="true"></i>{% if employees %}No results in {{ period_label|lower }}.{% else %}No employees yet. <a href="{% url 'panel:employee_create' %}">Add one</a>{% endif %}</div>{% endif %}
+  </section>
+  <section class="card w12">
+    <header class="card-head"><h2>Recent team activity</h2><a class="end small" href="{% url 'panel:activity' %}">Full activity log</a></header>
+    {% if recent_activities %}<div class="table-responsive"><table class="table stack">
+      <thead><tr><th>When</th><th>Employee</th><th>Lead</th><th>Interaction</th><th>Lead status</th><th class="wide-only">Remarks</th></tr></thead>
+      <tbody>{% for a in recent_activities %}<tr>
+        <td class="nowrap muted small" data-label="When">{{ a.interaction_at|date:"d M, g:i A" }}</td>
+        <td data-label="Employee"><span class="person-cell"><span class="avatar avatar-sm {{ a.performed_by_id|avatar_tone }}" aria-hidden="true">{{ a.performed_by.initials }}</span>{{ a.performed_by }}</span></td>
+        <td class="title" data-label="Lead"><a href="{% url 'panel:lead_detail' a.lead_id %}">{{ a.lead.customer_name }}</a><div class="muted small">{{ a.lead.code }}</div></td>
+        <td data-label="Interaction"><div>{{ a.get_activity_type_display }}</div><div class="muted small">{{ a.get_outcome_display }}</div></td>
+        <td data-label="Status">{% include "partials/status.html" with lead=a.lead %}</td>
+        <td class="remarks prewrap small text wide-only" data-label="Remarks">{{ a.remarks|truncatechars:110 }}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>{% else %}<div class="empty"><i class="bi bi-telephone" aria-hidden="true"></i>No interactions logged yet.</div>{% endif %}
   </section>
 </div>
 {% endblock %}

@@ -10,12 +10,19 @@ from accounts.forms import AdminAccountForm, EmployeeForm
 from accounts.models import User
 from accounts.permissions import admin_required, super_admin_required
 from accounts.services import create_account, end_password, set_active, setup_link, update_account
-from activities.models import LeadActivity
-from config.web import paginate, render_results
+from activities.models import ActivityType, LeadActivity
+from config.web import active_filter_chips, apply_sort, paginate, render_results
 from leads.models import CLOSED_STATUSES, Lead
 from leads.services import unassign_leads
 from reports import charts, metrics
 from reports.periods import PeriodForm
+
+EMPLOYEE_SORTS = {
+    "name": "full_name",
+    "joined": "profile__joining_date",
+    "status": "is_active",
+    "leads": "open_leads",
+}
 
 
 @admin_required
@@ -31,8 +38,15 @@ def employees(request):
         people = people.filter(is_active=status == "active")
     people = people.annotate(
         open_leads=Count("leads", filter=~Q(leads__status__in=CLOSED_STATUSES)),
-    ).order_by("full_name")
-    return render_results(request, "panel/employees.html", {"page": paginate(request, people), "q": query, "status": status})
+    )
+    people, sort = apply_sort(request, people, EMPLOYEE_SORTS, default="name")
+    chips = active_filter_chips(request, [
+        ("q", "Search", query),
+        ("status", "Account", {"active": "Active", "inactive": "Inactive"}.get(status, "")),
+    ])
+    return render_results(request, "panel/employees.html", {
+        "page": paginate(request, people), "q": query, "status": status, "sort": sort, "chips": chips,
+    })
 
 
 def _setup_page(request, user, created=False):
@@ -70,8 +84,17 @@ def employee_detail(request, pk):
     period = form.get_period()
     held, m = metrics.held_leads(user), metrics.one_employee_metrics(user, period)
     activity, unit = charts.activity_charts(period, m, user), metrics.automatic_unit(period)
+    type_counts = dict(
+        LeadActivity.objects.filter(performed_by=user).filter(period.q("interaction_at"))
+        .order_by().values_list("activity_type").annotate(Count("pk"))
+    )
+    activity_breakdown = [
+        {"label": label, "count": type_counts.get(code, 0)}
+        for code, label in ActivityType.choices
+    ]
     return render(request, "panel/employee_detail.html", {
         "person": user, "form": form, "period": period, "held": held, "m": m,
+        "activity_breakdown": activity_breakdown,
         "follow_up_rate": metrics.follow_up_note(metrics.follow_up_completion(period, user)),
         "charts": [
             charts.card(activity["calls"], unit=unit), charts.card(activity["conversions"], unit=unit),

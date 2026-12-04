@@ -6,7 +6,7 @@
   <div><label class="form-label" for="employee">Employee</label><select class="form-select" id="employee" name="employee"><option value="">All employees</option>{% for e in employees %}<option value="{{ e.pk }}" {% if employee == e.pk|stringformat:"d" %}selected{% endif %}>{{ e }}</option>{% endfor %}</select></div>
   {% include "partials/reset_filters.html" %}
 </form>
-<div class="card mb-3" id="results">{% partialdef results inline %}<input type="hidden" id="show" name="show" value="{{ show }}">{% include "partials/tabs.html" %}{% include "partials/follow_up_table.html" with rows=page %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
+<div class="card mb-3" id="results">{% partialdef results inline %}<input type="hidden" id="show" name="show" value="{{ show }}">{% include "partials/active_filters.html" %}{% include "partials/tabs.html" %}{% include "partials/follow_up_table.html" with rows=page %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
 <section class="card">
   <div class="card-head"><h2>By employee</h2><span class="muted small">Completed in the last 30 days; pending and overdue right now</span></div>
   <table class="table"><thead><tr><th>Employee</th><th class="num">Completed</th><th class="num">Pending</th><th class="num">Overdue</th></tr></thead><tbody>
@@ -14,4 +14,5 @@
   {% empty %}<tr><td colspan="4" class="muted">No employees yet.</td></tr>{% endfor %}
   </tbody></table>
 </section>
+{% include "partials/follow_up_modal.html" %}
 {% endblock %}

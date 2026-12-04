@@ -1,9 +1,14 @@
-"""The sidebar menu, which also provides the first step of the breadcrumbs.
+"""The sidebar menu, breadcrumbs, and shared UI template helpers.
 
 This decides only what is shown. Access is enforced by the role checks on the views.
 """
+import re
+
 from django import template
+from django.conf import settings
 from django.urls import reverse
+
+from leads.models import LeadStatus
 
 register = template.Library()
 
@@ -39,6 +44,25 @@ EMPLOYEE = [
     ]),
 ]
 
+STAGE_STEPS = [
+    ("NEW", "New"),
+    ("CONTACTED", "Contacted"),
+    ("QUALIFIED", "Qualified"),
+    ("CONVERTED", "Converted"),
+]
+_STATUS_TO_STEP = {
+    LeadStatus.NEW: 0,
+    LeadStatus.CALL_ATTEMPTED: 1,
+    LeadStatus.CONNECTED: 1,
+    LeadStatus.INTERESTED: 1,
+    LeadStatus.FOLLOW_UP: 1,
+    LeadStatus.QUALIFIED: 2,
+    LeadStatus.CONVERTED: 3,
+    LeadStatus.NOT_INTERESTED: -1,
+    LeadStatus.INVALID: -1,
+    LeadStatus.LOST: -1,
+}
+
 
 @register.simple_tag(takes_context=True)
 def navigation(context):
@@ -51,10 +75,70 @@ def navigation(context):
         for label, icon, target, related in entries:
             item = {
                 "label": label, "icon": icon, "url": reverse(target), "is_page": view == target,
-                "active": view == target or view.startswith(related), "is_follow_ups": target.endswith("follow_ups"),
+                "active": view == target or view.startswith(related),
+                "is_follow_ups": target.endswith("follow_ups"),
+                "is_distribution": target == "panel:distribution",
             }
             items.append(item)
             if item["active"]:
                 section = item
         groups.append({"heading": heading, "items": items})
     return {"groups": groups, "section": section}
+
+
+@register.filter
+def avatar_tone(user_id):
+    """Deterministic avatar color class (0..5) for visual distinction across lists."""
+    try:
+        return f"avatar-{int(user_id) % 6}"
+    except (TypeError, ValueError):
+        return "avatar-0"
+
+
+@register.filter
+def whatsapp_url(phone):
+    """Build a wa.me link from a lead phone number, adding DEFAULT_COUNTRY_CODE for local numbers."""
+    digits = re.sub(r"\D", "", str(phone or ""))
+    if not digits:
+        return ""
+    if digits.startswith("00"):
+        digits = digits[2:]
+    elif digits.startswith("0") and len(digits) == settings.NATIONAL_NUMBER_LENGTH + 1:
+        digits = f"{settings.DEFAULT_COUNTRY_CODE}{digits[1:]}"
+    elif len(digits) == settings.NATIONAL_NUMBER_LENGTH and settings.DEFAULT_COUNTRY_CODE:
+        digits = f"{settings.DEFAULT_COUNTRY_CODE}{digits}"
+    return f"https://wa.me/{digits}"
+
+
+@register.simple_tag
+def lead_steps(status):
+    """Return the 4-stage pipeline progress steps for a lead status."""
+    current = _STATUS_TO_STEP.get(status, 0)
+    closed_lost = current == -1
+    steps = []
+    for index, (key, label) in enumerate(STAGE_STEPS):
+        if closed_lost:
+            state = "done" if index == 0 else "muted"
+        elif index < current:
+            state = "done"
+        elif index == current:
+            state = "current"
+        else:
+            state = "upcoming"
+        steps.append({"key": key, "label": label, "state": state})
+    return {"steps": steps, "closed_lost": closed_lost}
+
+
+@register.filter
+def audit_changes(metadata):
+    """Return [(field, before, after)] when an audit entry stores a changes dict."""
+    if not isinstance(metadata, dict):
+        return []
+    changes = metadata.get("changes")
+    if not isinstance(changes, dict):
+        return []
+    rows = []
+    for field, values in changes.items():
+        if isinstance(values, (list, tuple)) and len(values) == 2:
+            rows.append((field, values[0] or "–", values[1] or "–"))
+    return rows

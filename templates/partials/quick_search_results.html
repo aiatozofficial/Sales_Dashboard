@@ -1,0 +1,20 @@
+{% if query|length < 2 %}
+<div class="qs-empty muted small">Type at least 2 characters to search leads…</div>
+{% elif leads %}
+<div class="qs-list" role="listbox" aria-label="Matching leads">
+  {% for lead in leads %}
+  {% if user.is_admin %}{% url 'panel:lead_detail' lead.pk as target %}{% else %}{% url 'workspace:lead_detail' lead.pk as target %}{% endif %}
+  <a class="qs-item" href="{{ target }}" role="option">
+    <div class="qs-main">
+      <div class="qs-name">{{ lead.customer_name }} <span class="muted small fw-normal">{{ lead.code }}</span></div>
+      <div class="muted small clip">{{ lead.phone }}{% if lead.company_name %} · {{ lead.company_name }}{% endif %}{% if user.is_admin and lead.assigned_to %} · {{ lead.assigned_to }}{% endif %}</div>
+    </div>
+    <span class="status status-{{ lead.status|lower }}">{{ lead.get_status_display }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% if user.is_admin %}{% url 'panel:leads' as all_url %}{% else %}{% url 'workspace:leads' as all_url %}{% endif %}
+<a class="qs-footer" href="{{ all_url }}?q={{ query|urlencode }}">View all matching leads <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+{% else %}
+<div class="qs-empty muted small">No leads match “{{ query }}”.</div>
+{% endif %}

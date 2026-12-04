@@ -11,5 +11,5 @@
   {% include "partials/filter.html" with field=form.outcome %}
   {% include "partials/reset_filters.html" %}
 </form>
-<div class="card" id="results">{% partialdef results inline %}{% include "partials/activity_totals.html" %}{% include "partials/activity_table.html" with rows=page show_employee=True %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
+<div class="card" id="results">{% partialdef results inline %}{% include "partials/active_filters.html" %}{% include "partials/activity_totals.html" %}{% include "partials/activity_table.html" with rows=page show_employee=True sortable=True %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
 {% endblock %}

@@ -13,5 +13,5 @@
     {% include "partials/filter.html" with field=form.created_to %}
   </div></div>
 </form>
-<div class="card" id="results">{% partialdef results inline %}{% include "partials/lead_tabs.html" %}{% include "partials/lead_table.html" with rows=page %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
+<div class="card" id="results">{% partialdef results inline %}{% include "partials/active_filters.html" %}{% include "partials/lead_tabs.html" %}{% include "partials/lead_table.html" with rows=page sortable=True %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
 {% endblock %}

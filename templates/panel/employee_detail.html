@@ -1,14 +1,15 @@
 {% extends "panel/base.html" %}
+{% load navigation %}
 {% block title %}{{ person }}{% endblock %}
 {% block crumb %}{{ person }}{% endblock %}
 {% block content %}
 {% url 'panel:leads' as leads_url %}
 <div class="page-head">
-  <span class="avatar">{{ person.initials }}</span>
-  <div><h1>{{ person }}</h1><span class="muted small">{{ person.profile.employee_id }}{% if person.profile.designation %}, {{ person.profile.designation }}{% endif %}{% if person.profile.department %}, {{ person.profile.department }}{% endif %}</span></div>
+  <span class="avatar avatar-lg {{ person.pk|avatar_tone }}">{{ person.initials }}</span>
+  <div><h1>{{ person }}</h1><span class="muted small">{{ person.profile.employee_id }}{% if person.profile.designation %} · {{ person.profile.designation }}{% endif %}{% if person.profile.department %} · {{ person.profile.department }}{% endif %}</span></div>
   {% include "partials/account_state.html" %}
   <div class="actions">
-    <a class="btn btn-outline-secondary" href="{% url 'panel:employee_edit' person.pk %}">Edit</a>
+    <a class="btn btn-outline-secondary" href="{% url 'panel:employee_edit' person.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
     {% include "partials/account_actions.html" %}
   </div>
 </div>
@@ -29,6 +30,13 @@
   {% include "partials/metric.html" with label="Pending follow-ups" value=m.pending note="Right now" %}
   {% include "partials/metric.html" with label="Overdue follow-ups" value=m.overdue alert=True note="Right now" %}
 </div>
+{% if activity_breakdown %}
+<div class="channel-strip mb-4">
+  {% for item in activity_breakdown %}
+  <div class="channel-pill"><span class="muted small">{{ item.label }}</span><strong>{{ item.count }}</strong></div>
+  {% endfor %}
+</div>
+{% endif %}
 <div class="charts">{% for chart in charts %}{% include "partials/chart.html" %}{% endfor %}</div>
 <section class="card mb-4"><div class="card-head"><h2>Open leads</h2><a class="end small" href="{{ leads_url }}?employee={{ person.pk }}">All leads of {{ person }}</a></div>{% include "partials/lead_table.html" with rows=leads empty="No open leads." %}</section>
 <section class="card"><div class="card-head"><h2>Recent activity</h2><a class="end small" href="{% url 'panel:activity' %}?employee={{ person.pk }}&amp;period=all">Full activity history</a></div>{% include "partials/activity_table.html" with rows=recent empty="No activity logged yet." %}</section>

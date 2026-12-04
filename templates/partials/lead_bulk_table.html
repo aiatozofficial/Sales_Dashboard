@@ -1,4 +1,5 @@
 {# Leads with tick boxes and bulk assignment. Needs page, assign_form and assign_query. #}
+{% load navigation %}
 <form method="post" action="{% url 'panel:lead_assign' %}?{{ assign_query }}" data-bulk>{% csrf_token %}
   {% if back %}<input type="hidden" name="next" value="{{ back }}">{% endif %}
   <div class="list-head small">
@@ -15,13 +16,13 @@
     {% if not back %}<button class="btn btn-sm btn-outline-secondary" name="action" value="unassign" formnovalidate data-confirm="Return {n} leads to the unassigned pool? Their pending follow-ups will be cancelled.">Unassign</button>{% endif %}
   </div>
   <table class="table stack">
-    <thead><tr><th><span class="visually-hidden">Select</span></th><th>Lead</th><th>Contact</th><th>Status</th><th>Owner</th><th>Next follow-up</th><th class="d-none d-xxl-table-cell">Received</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+    <thead><tr><th><span class="visually-hidden">Select</span></th>{% include "partials/sort_th.html" with key="name" label="Lead" sort=sort %}<th>Contact</th>{% include "partials/sort_th.html" with key="status" label="Status" sort=sort %}{% include "partials/sort_th.html" with key="owner" label="Owner" sort=sort %}{% include "partials/sort_th.html" with key="follow_up" label="Next follow-up" sort=sort %}{% include "partials/sort_th.html" with key="created" label="Received" sort=sort class="d-none d-xxl-table-cell" %}<th><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>{% for lead in page %}<tr>
       <td class="tick"><input class="form-check-input" type="checkbox" name="leads" value="{{ lead.pk }}" aria-label="Select {{ lead.customer_name }}"></td>
-      <td class="title"><a class="fw-semibold" href="{% url 'panel:lead_detail' lead.pk %}">{{ lead.customer_name }}</a><div class="muted small">{{ lead.code }}{% if lead.company_name %}, {{ lead.company_name }}{% endif %}</div></td>
-      <td data-label="Contact"><div><a href="tel:{{ lead.phone }}">{{ lead.phone }}</a>{% if lead.email %}<div class="small wide-only"><a class="muted" href="mailto:{{ lead.email }}">{{ lead.email|truncatechars:28 }}</a></div>{% endif %}</div></td>
+      <td class="title"><a class="fw-semibold" href="{% url 'panel:lead_detail' lead.pk %}">{{ lead.customer_name }}</a><div class="muted small">{{ lead.code }}{% if lead.company_name %} · {{ lead.company_name }}{% endif %}</div></td>
+      <td data-label="Contact"><div class="phone-inline"><a href="tel:{{ lead.phone }}">{{ lead.phone }}</a><button type="button" class="btn btn-icon btn-xs" data-copy-text="{{ lead.phone }}" title="Copy {{ lead.phone }}" aria-label="Copy phone {{ lead.phone }}"><i class="bi bi-copy" aria-hidden="true"></i></button>{% with wa=lead.phone|whatsapp_url %}{% if wa %}<a class="btn btn-icon btn-xs btn-wa" href="{{ wa }}" target="_blank" rel="noopener noreferrer" title="WhatsApp {{ lead.customer_name }}" aria-label="Message {{ lead.customer_name }} on WhatsApp"><i class="bi bi-whatsapp" aria-hidden="true"></i></a>{% endif %}{% endwith %}</div>{% if lead.email %}<div class="small wide-only"><a class="muted" href="mailto:{{ lead.email }}">{{ lead.email|truncatechars:28 }}</a></div>{% endif %}</td>
       <td class="one-line" data-label="Status"><div>{% include "partials/status.html" %}<div class="muted small">{{ lead.get_priority_display }} priority</div></div></td>
-      <td data-label="Owner">{% if lead.assigned_to %}{{ lead.assigned_to }}{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
+      <td data-label="Owner">{% if lead.assigned_to %}<span class="person-cell"><span class="avatar avatar-xs {{ lead.assigned_to_id|avatar_tone }}" aria-hidden="true">{{ lead.assigned_to.initials }}</span>{{ lead.assigned_to }}</span>{% else %}<span class="muted">Unassigned</span>{% endif %}</td>
       <td class="nowrap {% if not lead.next_follow_up_at %}blank{% endif %}" data-label="Next follow-up">{% include "partials/next_follow_up.html" %}</td>
       <td class="nowrap d-none d-xxl-table-cell">{{ lead.created_at|date:"d M Y" }}<div class="muted small">{{ lead.source }}</div></td>
       <td class="row-actions"><div><a class="btn btn-sm btn-outline-secondary" href="{% url 'panel:lead_detail' lead.pk %}">View</a><a class="btn btn-sm btn-outline-secondary wide-only" href="{% url 'panel:lead_edit' lead.pk %}">Edit</a></div></td>

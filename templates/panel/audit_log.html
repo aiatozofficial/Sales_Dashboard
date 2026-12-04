@@ -2,11 +2,20 @@
 {% block title %}Audit log{% endblock %}
 {% block crumb %}Audit log{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Audit log</h1></div>
-<form class="filters" hx-get="{{ request.path }}" hx-trigger="input delay:300ms, submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading"><div class="wide"><label class="form-label" for="q">Search</label><input class="form-control" type="search" id="q" name="q" value="{{ q }}" placeholder="Person, action or description"></div>{% include "partials/reset_filters.html" %}</form>
+<div class="page-head"><div><h1>Audit log</h1><span class="muted small">Permanent, append-only record of system &amp; administrative actions</span></div></div>
+<form class="filters" hx-get="{{ request.path }}" hx-trigger="change, input delay:300ms from:find input[type=search], submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
+  <div class="wide"><label class="form-label" for="q">Search</label><input class="form-control" type="search" id="q" name="q" value="{{ q }}" placeholder="Person, action or description"></div>
+  <div><label class="form-label" for="category">Category</label><select class="form-select" id="category" name="category"><option value="">All actions</option><option value="auth" {% if category == "auth" %}selected{% endif %}>Sign-in &amp; security</option><option value="account" {% if category == "account" %}selected{% endif %}>Accounts</option><option value="leads" {% if category == "leads" %}selected{% endif %}>Leads &amp; imports</option><option value="report" {% if category == "report" %}selected{% endif %}>Exports</option></select></div>
+  <div><label class="form-label" for="actor">Actor</label><select class="form-select" id="actor" name="actor"><option value="">Anyone</option>{% for a in actors %}<option value="{{ a.pk }}" {% if actor == a.pk|stringformat:"d" %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></div>
+  {% include "partials/filter.html" with field=period_form.period %}
+  {% include "partials/filter.html" with field=period_form.start custom=True %}
+  {% include "partials/filter.html" with field=period_form.end custom=True %}
+  {% include "partials/reset_filters.html" %}
+</form>
 <div class="card" id="results">{% partialdef results inline %}
+{% include "partials/active_filters.html" %}
 {% if page.paginator.count %}<table class="table stack"><thead><tr><th>When</th><th>Who</th><th>What happened</th><th class="wide-only">Code</th><th class="wide-only">IP address</th></tr></thead><tbody>
-{% for e in page %}<tr><td class="nowrap" data-label="When">{{ e.created_at|date:"d M Y, g:i:s A" }}</td><td data-label="Who">{{ e.actor|default:"–" }}</td><td class="prewrap" data-label="What happened"><div>{{ e.description }}{% for name, values in e.metadata.changes.items %}<div class="muted small">{{ name }}: {{ values.0|default:"empty" }} → {{ values.1|default:"empty" }}</div>{% endfor %}</div></td><td class="muted small wide-only" data-label="Code">{{ e.action }}</td><td class="muted small wide-only" data-label="IP address">{{ e.ip_address|default:"–" }}</td></tr>{% endfor %}
+{% for e in page %}<tr><td class="nowrap" data-label="When">{{ e.created_at|date:"d M Y, g:i:s A" }}</td><td data-label="Who">{{ e.actor|default:"–" }}</td><td class="prewrap" data-label="What happened"><div>{{ e.description }}{% for name, values in e.metadata.changes.items %}<div class="diff-pill">{{ name }}: {{ values.0|default:"empty" }} → {{ values.1|default:"empty" }}</div>{% endfor %}</div></td><td class="muted small wide-only" data-label="Code"><span class="code-pill">{{ e.action }}</span></td><td class="muted small wide-only" data-label="IP address">{{ e.ip_address|default:"–" }}</td></tr>{% endfor %}
 </tbody></table>{% include "partials/pager.html" %}{% else %}{% include "partials/no_match.html" with text="No entries match this search." %}{% endif %}
 {% endpartialdef %}</div>
 {% endblock %}

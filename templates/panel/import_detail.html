@@ -7,14 +7,17 @@
 </div>
 {% if is_preview %}
 {% include "partials/import_steps.html" with step=3 %}
-<section class="card mb-3"><div class="card-body d-flex flex-wrap align-items-center gap-3">
-  <div>{% if valid %}<strong>{{ valid }} of {{ batch.total_count }} records are ready to import.</strong>{% else %}<strong>None of the {{ batch.total_count }} records can be imported.</strong>{% endif %}
-    <div class="muted">{% if batch.duplicate_count or batch.invalid_count %}{{ batch.duplicate_count }} duplicate and {{ batch.invalid_count }} invalid record{{ batch.invalid_count|pluralize }} will be skipped. {% endif %}Nothing has been added yet.</div></div>
-  <div class="step-actions d-flex flex-wrap gap-2 ms-auto">
-    <form method="post" action="{% url 'panel:import_cancel' batch.pk %}" data-confirm="Cancel this import? No leads will be added.">{% csrf_token %}<button class="btn btn-outline-danger">Cancel import</button></form>
-    <a class="btn btn-outline-secondary" href="{% url 'panel:import_mapping' batch.pk %}">Change columns</a>
-    {% if valid %}<form method="post" action="{% url 'panel:import_confirm' batch.pk %}">{% csrf_token %}<button class="btn btn-primary">Import {{ valid }} lead{{ valid|pluralize }}</button></form>{% endif %}
+<section class="card mb-3"><div class="card-body">
+  <div class="d-flex flex-wrap align-items-center gap-3">
+    <div>{% if valid %}<strong>{{ valid }} of {{ batch.total_count }} records are ready to import.</strong>{% else %}<strong>None of the {{ batch.total_count }} records can be imported.</strong>{% endif %}
+      <div class="muted">{% if batch.duplicate_count or batch.invalid_count %}{{ batch.duplicate_count }} duplicate and {{ batch.invalid_count }} invalid record{{ batch.invalid_count|pluralize }} will be skipped. {% endif %}Nothing has been added yet.</div></div>
+    <div class="step-actions d-flex flex-wrap gap-2 ms-auto">
+      <form method="post" action="{% url 'panel:import_cancel' batch.pk %}" data-confirm="Cancel this import? No leads will be added.">{% csrf_token %}<button class="btn btn-outline-danger">Cancel import</button></form>
+      <a class="btn btn-outline-secondary" href="{% url 'panel:import_mapping' batch.pk %}">Change columns</a>
+      {% if valid %}<form method="post" action="{% url 'panel:import_confirm' batch.pk %}">{% csrf_token %}<button class="btn btn-primary">Import {{ valid }} lead{{ valid|pluralize }}</button></form>{% endif %}
+    </div>
   </div>
+  {% if batch.total_count %}<div class="stack-bar mt-3 mb-0">{% if valid %}<a href="?show=VALID" data-color="converted" data-grow="{{ valid }}" title="{{ valid }} ready to import" aria-label="{{ valid }} ready to import"></a>{% endif %}{% if batch.duplicate_count %}<a href="?show=DUPLICATE" data-color="pending" data-grow="{{ batch.duplicate_count }}" title="{{ batch.duplicate_count }} duplicates" aria-label="{{ batch.duplicate_count }} duplicates"></a>{% endif %}{% if batch.invalid_count %}<a href="?show=INVALID" data-color="overdue" data-grow="{{ batch.invalid_count }}" title="{{ batch.invalid_count }} invalid" aria-label="{{ batch.invalid_count }} invalid"></a>{% endif %}</div>{% endif %}
 </div></section>
 {% elif batch.status == "COMPLETED" %}
 {% include "partials/import_steps.html" with step=4 %}

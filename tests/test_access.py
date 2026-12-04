@@ -55,7 +55,7 @@ class RoleTests(AppTestCase):
         assign_leads([lead.pk], self.ann, actor=self.admin)
         self.log(lead, self.ann, next_follow_up_at=timezone.now() + timedelta(days=1))
         skip = {"import_detail", "import_mapping", "import_errors", "employee_release", "lead_assign", "account_status",
-                "account_reset", "import_confirm", "import_cancel", "lead_export", "report_download"}
+                "account_reset", "import_confirm", "import_cancel", "lead_export", "report_download", "follow_up_complete"}
         self.client.force_login(self.owner)
         ids = {"employee": self.ann.pk, "administrator": self.admin.pk, "lead": lead.pk}
         for pattern in panel_urls:

@@ -1,8 +1,11 @@
 """Request handling shared by the admin and employee lead pages."""
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 
-from .forms import ActivityForm, FollowUpForm
+from .forms import ActivityForm, FollowUpForm, QuickCompleteFollowUpForm
+from .models import OUTCOMES_BY_TYPE
 from .services import lead_timeline, log_activity, schedule_follow_up
 
 
@@ -27,6 +30,38 @@ def handle_lead_post(request, lead):
     except ValidationError as error:
         form.add_error(None, error)
     return False, forms
+
+
+def quick_complete_context():
+    """Shared form and outcome mapping for the quick-complete follow-up modal."""
+    return {
+        "quick_complete_form": QuickCompleteFollowUpForm(),
+        "quick_outcomes_by_type": {str(key): [str(item) for item in items] for key, items in OUTCOMES_BY_TYPE.items()},
+    }
+
+
+def complete_follow_up_post(request, follow_up, fallback):
+    """Complete a pending follow-up from a modal post and return a safe redirect target."""
+    form = QuickCompleteFollowUpForm(request.POST)
+    if form.is_valid():
+        try:
+            log_activity(
+                follow_up.lead_id,
+                user=request.user,
+                interaction_at=timezone.now(),
+                complete_follow_up=True,
+                **form.cleaned_data,
+            )
+            messages.success(request, f"Follow-up completed for {follow_up.lead.customer_name}.")
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+    else:
+        first_error = next(iter(form.errors.values()))[0]
+        messages.error(request, first_error)
+    next_url = request.POST.get("next", "")
+    if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        return next_url
+    return fallback
 
 
 def lead_context(lead):

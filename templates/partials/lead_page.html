@@ -1,19 +1,32 @@
 {# The lead page of administrators and employees. Only administrators see Edit and Reassign. #}
+{% load navigation %}
 <div class="page-head">
-  <div><h1>{{ lead.customer_name }}</h1><span class="muted small">{{ lead.code }}{% if lead.company_name %}, {{ lead.company_name }}{% endif %}</span></div>
+  <div><h1>{{ lead.customer_name }}</h1><span class="muted small">{{ lead.code }}{% if lead.company_name %} · {{ lead.company_name }}{% endif %}{% if lead.city %} · {{ lead.city }}{% endif %}</span></div>
   <div class="d-flex flex-wrap gap-2">{% include "partials/status.html" %}<span class="status status-{{ lead.priority|lower }}">{{ lead.get_priority_display }} priority</span></div>
   <div class="actions">
-    {% if user.is_admin %}<a class="btn btn-outline-secondary" href="{% url 'panel:lead_edit' lead.pk %}">Edit details</a>{% endif %}
+    {% if user.is_admin %}<a class="btn btn-outline-secondary" href="{% url 'panel:lead_edit' lead.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>{% endif %}
+    <button type="button" class="btn btn-outline-secondary" data-copy-text="{{ lead.phone }}" title="Copy {{ lead.phone }}"><i class="bi bi-copy" aria-hidden="true"></i> Copy phone</button>
+    {% with wa=lead.phone|whatsapp_url %}{% if wa %}<a class="btn btn-outline-secondary btn-wa-outline" href="{{ wa }}" target="_blank" rel="noopener noreferrer"><i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp</a>{% endif %}{% endwith %}
     <a class="btn btn-outline-secondary" href="tel:{{ lead.phone }}"><i class="bi bi-telephone" aria-hidden="true"></i> Call</a>
     <a class="btn btn-primary" href="#log"><i class="bi bi-plus-lg" aria-hidden="true"></i> Log interaction</a>
   </div>
 </div>
 
+{% lead_steps lead.status as pipeline %}
+<div class="card mb-3"><div class="card-body py-2 px-3">
+  <ol class="lead-stepper" aria-label="Lead pipeline stage">
+    {% for step in pipeline.steps %}
+    <li class="stepper-{{ step.state }}"><span class="step-dot" aria-hidden="true">{% if step.state == "done" %}<i class="bi bi-check2" aria-hidden="true"></i>{% endif %}</span><span>{{ step.label }}</span></li>
+    {% endfor %}
+    {% if pipeline.closed_lost %}<li class="stepper-lost"><span class="step-dot" aria-hidden="true"><i class="bi bi-x" aria-hidden="true"></i></span><span>{{ lead.get_status_display }}</span></li>{% endif %}
+  </ol>
+</div></div>
+
 {% if pending %}
 <div class="notice {% if pending.is_overdue %}late-notice{% endif %}">
   <i class="bi bi-calendar-event" aria-hidden="true"></i>
   <div><strong class="{% if pending.is_overdue %}late{% endif %}">{% if pending.is_overdue %}Follow-up overdue by {{ pending.due_at|timesince }}{% else %}Next follow-up{% endif %}</strong>: {{ pending.due_at|date:"l, d M Y, g:i A" }}{% if pending.remarks %}<div class="muted small">{{ pending.remarks|truncatechars:180 }}</div>{% endif %}</div>
-  <div class="end d-flex gap-2"><a class="btn btn-sm btn-outline-primary" href="#complete">Complete</a><a class="btn btn-sm btn-outline-secondary" href="#follow-up">Reschedule</a></div>
+  <div class="end d-flex gap-2"><a class="btn btn-sm btn-primary" href="#complete">Complete</a><a class="btn btn-sm btn-outline-secondary" href="#follow-up">Reschedule</a></div>
 </div>
 {% elif lead.assigned_to_id and not lead.is_closed %}
 <div class="notice"><i class="bi bi-calendar-event" aria-hidden="true"></i><span class="muted">No follow-up scheduled</span><a class="btn btn-sm btn-outline-secondary end" href="#follow-up">Schedule follow-up</a></div>
@@ -24,7 +37,7 @@
     <section class="card mb-3">
       <div class="card-head"><h2>Assigned to</h2>{% if user.is_admin %}<a class="end small" href="#assign">{% if lead.assigned_to %}Reassign{% else %}Assign{% endif %}</a>{% endif %}</div>
       <div class="card-body d-flex align-items-center gap-3">
-        {% if lead.assigned_to %}<span class="avatar">{{ lead.assigned_to.initials }}</span>
+        {% if lead.assigned_to %}<span class="avatar {{ lead.assigned_to_id|avatar_tone }}">{{ lead.assigned_to.initials }}</span>
         <div>{% if user.is_admin %}<a class="fw-semibold" href="{% url 'panel:employee_detail' lead.assigned_to_id %}">{{ lead.assigned_to }}</a>{% else %}<span class="fw-semibold">{{ lead.assigned_to }}</span>{% endif %}{% if not lead.assigned_to.is_active %} <span class="late small">Inactive account</span>{% endif %}
           {% if assignment %}<div class="muted small">Since {{ assignment.assigned_at|date:"d M Y" }}, {% if assignment.method == "AUTO" %}automatic distribution{% else %}assigned by {{ assignment.assigned_by }}{% endif %}</div>{% endif %}</div>
         {% else %}<span class="muted">Nobody yet. Follow-ups can be scheduled once the lead has an owner.</span>{% endif %}
@@ -34,7 +47,7 @@
       <div class="card-head"><h2>Customer details</h2></div>
       <div class="card-body">
         <dl class="facts">
-          <div><dt>Phone</dt><dd><a href="tel:{{ lead.phone }}">{{ lead.phone }}</a></dd></div>
+          <div><dt>Phone</dt><dd class="phone-inline"><a href="tel:{{ lead.phone }}">{{ lead.phone }}</a><button type="button" class="btn btn-icon btn-xs" data-copy-text="{{ lead.phone }}" title="Copy phone" aria-label="Copy phone"><i class="bi bi-copy" aria-hidden="true"></i></button></dd></div>
           <div><dt>Email</dt><dd>{% if lead.email %}<a href="mailto:{{ lead.email }}">{{ lead.email }}</a>{% else %}–{% endif %}</dd></div>
           <div><dt>Company</dt><dd>{{ lead.company_name|default:"–" }}</dd></div>
           <div><dt>City</dt><dd>{{ lead.city|default:"–" }}</dd></div>

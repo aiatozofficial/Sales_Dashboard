@@ -4,6 +4,8 @@ from django.shortcuts import redirect, render
 from django.urls import reverse_lazy
 
 from audit.services import record
+from leads.forms import search_leads
+from leads.models import Lead
 
 from . import throttle
 from .forms import LoginForm, StyledPasswordChangeForm, StyledSetPasswordForm
@@ -16,6 +18,18 @@ def home(request):
 def reminders(request):
     """The reminder bell, refreshed every two minutes by HTMX."""
     return render(request, "partials/bell.html")
+
+
+def quick_search(request):
+    """Global topbar lead search, strictly scoped to leads visible to the signed-in user."""
+    query = request.GET.get("q", "").replace("\x00", "").strip()
+    leads = []
+    if len(query) >= 2:
+        leads = list(
+            search_leads(Lead.objects.visible_to(request.user), query)
+            .select_related("assigned_to")[:8]
+        )
+    return render(request, "partials/quick_search_results.html", {"query": query, "leads": leads})
 
 
 class LoginView(auth_views.LoginView):

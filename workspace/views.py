@@ -2,19 +2,39 @@
 from django.contrib import messages
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from accounts.permissions import employee_required
-from activities.actions import handle_lead_post, lead_context
+from activities.actions import complete_follow_up_post, handle_lead_post, lead_context, quick_complete_context
 from activities.filters import ActivityFilterForm, bucket_tabs, chosen_bucket
-from activities.models import FollowUp, LeadActivity
+from activities.models import ActivityType, FollowUp, LeadActivity
 from audit.services import record
-from config.web import paginate, render_results
+from config.web import active_filter_chips, apply_sort, paginate, render_results
 from leads.forms import LeadFilterForm
-from leads.models import Lead
-from reports import analytics, metrics
+from leads.models import Lead, LeadStatus, Priority
+from reports import analytics, charts, metrics
 from reports.catalog import PERSONAL_DESCRIPTIONS, PERSONAL_REPORTS, REPORTS, Filters
 from reports.exporters import FORMATS, TooManyRows, export
 from reports.periods import PeriodForm, preset_period
+
+LEAD_SORTS = {
+    "name": "customer_name",
+    "status": "status",
+    "priority": "priority",
+    "created": "created_at",
+    "follow_up": "next_follow_up_at",
+}
+ACTIVITY_SORTS = {
+    "time": "interaction_at",
+    "customer": "lead__customer_name",
+    "type": "activity_type",
+}
+FOLLOW_UP_SORTS = {
+    "due": "due_at",
+    "customer": "lead__customer_name",
+    "status": "lead__status",
+}
 
 
 def _my_leads(request):
@@ -29,10 +49,17 @@ def _my_follow_ups(request):
 def dashboard(request):
     mine = _my_follow_ups(request).select_related("lead")
     due = mine.overdue() | mine.due_today()  # a follow-up missed earlier today is in both, but listed once
+    held = metrics.held_leads(request.user)
+    recent_activities = LeadActivity.objects.filter(performed_by=request.user).select_related("lead")[:5]
     return render(request, "workspace/dashboard.html", {
-        "held": metrics.held_leads(request.user), "m": metrics.one_employee_metrics(request.user, preset_period("30d")),
+        "held": held,
+        "stages": charts.stages(held["by_status"]),
+        "m": metrics.one_employee_metrics(request.user, preset_period("30d")),
         "due": due.order_by("due_at")[:6], "due_count": due.count(), "today_count": mine.later_today().count(),
         "new_leads": _my_leads(request).filter(status="NEW")[:6],
+        "recent_activities": recent_activities,
+        "complete_url": reverse("workspace:follow_up_complete"),
+        **quick_complete_context(),
     })
 
 
@@ -40,8 +67,19 @@ def dashboard(request):
 def leads(request):
     form = LeadFilterForm(request.GET, user=request.user)
     items = form.apply(_my_leads(request)).with_next_follow_up()
+    items, sort = apply_sort(request, items, LEAD_SORTS)
+    form.is_valid()
+    data = form.cleaned_data
+    chips = active_filter_chips(request, [
+        ("q", "Search", data.get("q")),
+        ("status", "Status", dict(form.fields["status"].choices).get(data.get("status"), "") if data.get("status") else ""),
+        ("priority", "Priority", Priority(data["priority"]).label if data.get("priority") else ""),
+        ("created_from", "From", data.get("created_from")),
+        ("created_to", "To", data.get("created_to")),
+    ])
     return render_results(request, "workspace/leads.html", {
         "form": form, "page": paginate(request, items), "tabs": form.tabs(_my_leads(request)),
+        "sort": sort, "chips": chips,
     })
 
 
@@ -59,15 +97,36 @@ def follow_ups(request):
     mine = _my_follow_ups(request)
     show = chosen_bucket(request, mine)
     tabs, rows = bucket_tabs(mine, show)
-    return render_results(request, "workspace/follow_ups.html", {"tabs": tabs, "show": show, "page": paginate(request, rows)})
+    rows, sort = apply_sort(request, rows, FOLLOW_UP_SORTS)
+    return render_results(request, "workspace/follow_ups.html", {
+        "tabs": tabs, "show": show, "page": paginate(request, rows), "sort": sort,
+        "complete_url": reverse("workspace:follow_up_complete"), **quick_complete_context(),
+    })
+
+
+@employee_required
+@require_POST
+def follow_up_complete(request):
+    follow_up = get_object_or_404(_my_follow_ups(request).pending().select_related("lead"), pk=request.POST.get("follow_up"))
+    target = complete_follow_up_post(request, follow_up, reverse("workspace:follow_ups"))
+    return redirect(target)
 
 
 @employee_required
 def activity(request):
     form = ActivityFilterForm(request.GET, user=request.user)
     rows = form.apply(LeadActivity.objects.filter(performed_by=request.user).select_related("lead", "performed_by"))
+    totals = metrics.activity_totals(rows)
+    rows, sort = apply_sort(request, rows, ACTIVITY_SORTS, default="-time")
+    form.is_valid()
+    data = form.cleaned_data
+    chips = active_filter_chips(request, [
+        ("period", "Period", form.get_period().label if request.GET.get("period") not in (None, "", "30d") else ""),
+        ("activity_type", "Type", ActivityType(data["activity_type"]).label if data.get("activity_type") else ""),
+        ("outcome", "Outcome", dict(form.fields["outcome"].choices).get(data.get("outcome"), "") if data.get("outcome") else ""),
+    ])
     return render_results(request, "workspace/activity.html", {
-        "form": form, "page": paginate(request, rows), "totals": metrics.activity_totals(rows),
+        "form": form, "page": paginate(request, rows), "totals": totals, "sort": sort, "chips": chips,
     })
 
 

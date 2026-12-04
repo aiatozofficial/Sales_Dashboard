@@ -1,10 +1,11 @@
 {% extends "panel/base.html" %}
+{% load navigation %}
 {% block title %}Administrators{% endblock %}
 {% block crumb %}Administrators{% endblock %}
 {% block content %}
 <div class="page-head"><h1>Administrators</h1><div class="actions"><a class="btn btn-primary" href="{% url 'panel:administrator_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add administrator</a></div></div>
 <div class="card"><div class="table-responsive"><table class="table stack"><thead><tr><th>Name</th><th>Role</th><th>Account</th><th>Last action</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
-{% for p in people %}<tr><td class="title"><span class="fw-semibold">{{ p }}</span>{% if p == user %} <span class="muted small">(you)</span>{% endif %}<div class="muted small">{{ p.email }}</div></td><td data-label="Role">{{ p.get_role_display }}</td><td data-label="Account">{% include "partials/account_state.html" with person=p %}</td><td data-label="Last action">{{ p.last_action|date:"d M Y, g:i A"|default:"–" }}</td>
+{% for p in people %}<tr><td class="title"><span class="person-cell"><span class="avatar avatar-sm {{ p.pk|avatar_tone }}" aria-hidden="true">{{ p.initials }}</span><span><span class="fw-semibold">{{ p }}</span>{% if p == user %} <span class="muted small">(you)</span>{% endif %}<span class="muted small d-block">{{ p.email }}</span></span></span></td><td data-label="Role"><span class="badge-pill {% if p.is_super_admin %}pill-brand{% else %}pill-muted{% endif %}">{{ p.get_role_display }}</span></td><td data-label="Account">{% include "partials/account_state.html" with person=p %}</td><td data-label="Last action">{{ p.last_action|date:"d M Y, g:i A"|default:"–" }}</td>
 <td class="row-actions"><div><a class="btn btn-sm btn-outline-secondary" href="{% url 'panel:administrator_edit' p.pk %}">Edit</a>{% if p != user %} {% include "partials/account_actions.html" with person=p size="btn-sm" %}{% endif %}</div></td></tr>{% endfor %}
 </tbody></table></div></div>
 {% endblock %}

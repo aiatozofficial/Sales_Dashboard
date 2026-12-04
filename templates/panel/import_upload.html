@@ -2,12 +2,24 @@
 {% block title %}Import leads{% endblock %}
 {% block crumb %}Import leads{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Import leads</h1></div>
+<div class="page-head">
+  <h1>Import leads</h1>
+  <div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:import_template' %}"><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i> Download sample template</a></div>
+</div>
 {% include "partials/import_steps.html" with step=1 %}
 <div class="row g-3"><div class="col-lg-7"><div class="card"><form class="card-body" method="post" enctype="multipart/form-data">{% csrf_token %}
-  {% include "partials/field.html" with field=form.file %}
+  <div class="mb-3">
+    <label class="form-label" for="{{ form.file.id_for_label }}">{{ form.file.label }}</label>
+    <label class="dropzone" for="{{ form.file.id_for_label }}" data-dropzone>
+      <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+      <strong data-dropzone-title>Drop your Excel or CSV file here, or click to browse</strong>
+      <span class="muted small" data-dropzone-sub>Supports .xlsx and .csv up to 10 MB (20,000 rows)</span>
+      {{ form.file }}
+    </label>
+    {% include "partials/field_errors.html" with field=form.file %}
+  </div>
   {% include "partials/field.html" with field=form.default_source %}
-  <button class="btn btn-primary">Upload and check file</button> <a class="btn btn-link" href="{% url 'panel:imports' %}">Cancel</a>
+  <button class="btn btn-primary"><i class="bi bi-upload" aria-hidden="true"></i> Upload and check file</button> <a class="btn btn-link" href="{% url 'panel:imports' %}">Cancel</a>
 </form></div></div>
 <div class="col-lg-5"><div class="card"><div class="card-head"><h2>What the file needs</h2></div><div class="card-body">
   <p>An .xlsx or .csv file with column names in the first row, up to 10 MB and 20,000 rows. For Excel files, the first sheet is used.</p>

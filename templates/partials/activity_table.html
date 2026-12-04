@@ -1,10 +1,15 @@
 {# Former leads of an employee: no link and no current status, only what they recorded themselves. #}
+{% load navigation %}
 {% if rows %}
 <table class="table stack">
-  <thead><tr>{% if show_employee %}<th>Employee</th>{% endif %}<th>Customer</th><th>Activity</th><th>Date and time</th><th>Lead status</th><th>Remarks</th></tr></thead>
+  <thead><tr>
+    {% if show_employee %}{% if sortable %}{% include "partials/sort_th.html" with key="employee" label="Employee" sort=sort %}{% else %}<th>Employee</th>{% endif %}{% endif %}
+    {% if sortable %}{% include "partials/sort_th.html" with key="customer" label="Customer" sort=sort %}{% include "partials/sort_th.html" with key="type" label="Activity" sort=sort %}{% include "partials/sort_th.html" with key="time" label="Date and time" sort=sort %}{% else %}<th>Customer</th><th>Activity</th><th>Date and time</th>{% endif %}
+    <th>Lead status</th><th>Remarks</th>
+  </tr></thead>
   <tbody>
   {% for a in rows %}<tr>
-    {% if show_employee %}<td data-label="Employee">{{ a.performed_by }}</td>{% endif %}
+    {% if show_employee %}<td data-label="Employee"><span class="person-cell"><span class="avatar avatar-xs {{ a.performed_by_id|avatar_tone }}" aria-hidden="true">{{ a.performed_by.initials }}</span>{{ a.performed_by }}</span></td>{% endif %}
     <td class="{% if not show_employee %}title{% endif %}" data-label="Customer"><div>{% if user.is_admin %}<a class="fw-semibold" href="{% url 'panel:lead_detail' a.lead_id %}">{{ a.lead.customer_name }}</a>{% elif a.lead.assigned_to_id == user.pk %}<a class="fw-semibold" href="{% url 'workspace:lead_detail' a.lead_id %}">{{ a.lead.customer_name }}</a>{% else %}{{ a.lead.customer_name }}<div class="muted small">No longer assigned to you</div>{% endif %}</div></td>
     <td data-label="Activity"><div>{{ a.get_activity_type_display }}<div class="muted small">{{ a.get_outcome_display }}</div></div></td>
     <td class="nowrap" data-label="Date and time"><div>{{ a.interaction_at|date:"d M Y" }}<div class="muted small" title="Recorded {{ a.recorded_at|date:'d M Y, g:i A' }}">{{ a.interaction_at|date:"g:i A" }}</div></div></td>

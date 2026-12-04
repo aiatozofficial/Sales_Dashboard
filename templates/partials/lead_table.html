@@ -1,9 +1,15 @@
+{% load navigation %}
 {% if rows %}
 <table class="table stack">
-  <thead><tr><th>Lead</th><th>Contact</th><th>Interest</th><th>Status</th><th>Next follow-up</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+  <thead><tr>
+    {% if sortable %}{% include "partials/sort_th.html" with key="name" label="Lead" sort=sort %}{% else %}<th>Lead</th>{% endif %}
+    <th>Contact</th><th>Interest</th>
+    {% if sortable %}{% include "partials/sort_th.html" with key="status" label="Status" sort=sort %}{% include "partials/sort_th.html" with key="follow_up" label="Next follow-up" sort=sort %}{% else %}<th>Status</th><th>Next follow-up</th>{% endif %}
+    <th><span class="visually-hidden">Actions</span></th>
+  </tr></thead>
   <tbody>{% for lead in rows %}{% if user.is_admin %}{% url 'panel:lead_detail' lead.pk as lead_url %}{% else %}{% url 'workspace:lead_detail' lead.pk as lead_url %}{% endif %}<tr>
-    <td class="title"><a class="fw-semibold" href="{{ lead_url }}">{{ lead.customer_name }}</a><div class="muted small">{{ lead.code }}{% if lead.company_name %}, {{ lead.company_name }}{% endif %}</div></td>
-    <td data-label="Contact"><div><a class="nowrap" href="tel:{{ lead.phone }}">{{ lead.phone }}</a><div class="muted small">{{ lead.city }}</div></div></td>
+    <td class="title"><a class="fw-semibold" href="{{ lead_url }}">{{ lead.customer_name }}</a><div class="muted small">{{ lead.code }}{% if lead.company_name %} · {{ lead.company_name }}{% endif %}</div></td>
+    <td data-label="Contact"><div class="phone-inline"><a class="nowrap" href="tel:{{ lead.phone }}">{{ lead.phone }}</a><button type="button" class="btn btn-icon btn-xs" data-copy-text="{{ lead.phone }}" title="Copy {{ lead.phone }}" aria-label="Copy phone {{ lead.phone }}"><i class="bi bi-copy" aria-hidden="true"></i></button>{% with wa=lead.phone|whatsapp_url %}{% if wa %}<a class="btn btn-icon btn-xs btn-wa" href="{{ wa }}" target="_blank" rel="noopener noreferrer" title="WhatsApp {{ lead.customer_name }}" aria-label="Message {{ lead.customer_name }} on WhatsApp"><i class="bi bi-whatsapp" aria-hidden="true"></i></a>{% endif %}{% endwith %}</div>{% if lead.city %}<div class="muted small">{{ lead.city }}</div>{% endif %}</td>
     <td data-label="Interest">{{ lead.product|default:"–" }}</td>
     <td class="one-line" data-label="Status"><div>{% include "partials/status.html" %}<div class="muted small">{{ lead.get_priority_display }} priority</div></div></td>
     <td class="nowrap {% if not lead.next_follow_up_at %}blank{% endif %}" data-label="Next follow-up">{% include "partials/next_follow_up.html" %}</td>

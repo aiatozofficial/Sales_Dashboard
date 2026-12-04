@@ -1,20 +1,42 @@
-from django.shortcuts import render
+from django.conf import settings as django_settings
+from django.db.models import Q
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from accounts.models import User
 from accounts.permissions import admin_required, super_admin_required
+from activities.actions import complete_follow_up_post, quick_complete_context
 from activities.filters import ActivityFilterForm, bucket_tabs, chosen_bucket
-from activities.models import FollowUp, LeadActivity
+from activities.models import OUTCOMES_BY_TYPE, ActivityType, FollowUp, LeadActivity
 from audit.models import AuditLog
-from config.web import paginate, render_results
-from leads.models import Lead
+from config.web import active_filter_chips, apply_sort, paginate, render_results
+from leads.models import CLOSED_STATUSES, STAGES, Lead, LeadStatus
 from reports import analytics, charts, metrics
 from reports.periods import PeriodForm, preset_period
+
+OVERVIEW_PERIODS = [("today", "Today"), ("7d", "Last 7 days"), ("30d", "Last 30 days"), ("month", "This month")]
+ACTIVITY_SORTS = {
+    "time": "interaction_at",
+    "customer": "lead__customer_name",
+    "employee": "performed_by__full_name",
+    "type": "activity_type",
+}
+FOLLOW_UP_SORTS = {
+    "due": "due_at",
+    "customer": "lead__customer_name",
+    "employee": "employee__full_name",
+    "status": "lead__status",
+}
 
 
 @admin_required
 def dashboard(request):
     """The situation now, recent results and the way to everything else. Details are on their own pages."""
-    month = preset_period("30d")
+    period_key = request.GET.get("period", "30d")
+    if period_key not in dict(OVERVIEW_PERIODS):
+        period_key = "30d"
+    month = preset_period(period_key)
     counts = metrics.status_counts(Lead.objects.all())
     statuses = {}
     for (_, status), n in counts.items():
@@ -22,11 +44,27 @@ def dashboard(request):
     rows = [row for row in metrics.employee_metrics(month) if row["interactions"] or row["qualified"] or row["converted"]]
     rows.sort(key=lambda row: (-row["converted"], -row["qualified"], -row["calls"], row["employee"].full_name))
     follow_ups = FollowUp.objects.all()
+    team = metrics.team_metrics(month)
+    recent_activities = LeadActivity.objects.select_related("lead", "performed_by")[:6]
     return render(request, "panel/dashboard.html", {
-        "employees": User.objects.employees().count(), "total_leads": sum(statuses.values()), "active_leads": Lead.objects.open().count(),
-        "converted_leads": statuses.get("CONVERTED", 0), "pending": follow_ups.pending().count(), "overdue": follow_ups.overdue().count(),
-        "waiting": Lead.objects.unassigned().open().count(), "stages": charts.stages(statuses), "rows": rows[:4],
-        "activity": charts.overview_card(), "follow_ups": charts.card({**charts.follow_up_chart(month, over_time=False, views=["ring"]), "hint": month.label}),
+        "employees": User.objects.employees().count(),
+        "active_employees": User.objects.employees().active().count(),
+        "total_leads": sum(statuses.values()),
+        "active_leads": Lead.objects.open().count(),
+        "converted_leads": statuses.get("CONVERTED", 0),
+        "pending": follow_ups.pending().count(),
+        "overdue": follow_ups.overdue().count(),
+        "today_due": follow_ups.later_today().count(),
+        "waiting": Lead.objects.unassigned().open().count(),
+        "stages": charts.stages(statuses),
+        "rows": rows[:5],
+        "team": team,
+        "period_key": period_key,
+        "period_choices": OVERVIEW_PERIODS,
+        "period_label": month.label,
+        "recent_activities": recent_activities,
+        "activity": charts.overview_card(),
+        "follow_ups": charts.card({**charts.follow_up_chart(month, over_time=False, views=["ring"]), "hint": month.label}),
     })
 
 
@@ -34,8 +72,18 @@ def dashboard(request):
 def activity(request):
     form = ActivityFilterForm(request.GET, user=request.user)
     rows = form.apply(LeadActivity.objects.select_related("lead", "performed_by"))
+    totals = metrics.activity_totals(rows)
+    rows, sort = apply_sort(request, rows, ACTIVITY_SORTS, default="-time")
+    form.is_valid()
+    data = form.cleaned_data
+    chips = active_filter_chips(request, [
+        ("period", "Period", form.get_period().label if request.GET.get("period") not in (None, "", "30d") else ""),
+        ("employee", "Employee", data.get("employee")),
+        ("activity_type", "Type", ActivityType(data["activity_type"]).label if data.get("activity_type") else ""),
+        ("outcome", "Outcome", dict(form.fields["outcome"].choices).get(data.get("outcome"), "") if data.get("outcome") else ""),
+    ])
     return render_results(request, "panel/activity.html", {
-        "form": form, "page": paginate(request, rows), "totals": metrics.activity_totals(rows),
+        "form": form, "page": paginate(request, rows), "totals": totals, "sort": sort, "chips": chips,
     })
 
 
@@ -43,14 +91,27 @@ def activity(request):
 def follow_ups(request):
     employee = request.GET.get("employee", "")
     items = FollowUp.objects.all()
+    selected_employee = None
     if employee.isdecimal():
         items = items.filter(employee=employee)
+        selected_employee = User.objects.employees().filter(pk=employee).first()
     show = chosen_bucket(request, items)
     tabs, rows = bucket_tabs(items, show)
+    rows, sort = apply_sort(request, rows, FOLLOW_UP_SORTS)
+    chips = active_filter_chips(request, [("employee", "Employee", selected_employee)])
     return render_results(request, "panel/follow_ups.html", {
         "tabs": tabs, "show": show, "page": paginate(request, rows), "employee": employee,
         "employees": User.objects.employees(), "by_employee": metrics.employee_metrics(PeriodForm(request.GET).get_period()),
+        "sort": sort, "chips": chips, "complete_url": reverse("panel:follow_up_complete"), **quick_complete_context(),
     })
+
+
+@admin_required
+@require_POST
+def follow_up_complete(request):
+    follow_up = get_object_or_404(FollowUp.objects.pending().select_related("lead"), pk=request.POST.get("follow_up"))
+    target = complete_follow_up_post(request, follow_up, reverse("panel:follow_ups"))
+    return redirect(target)
 
 
 @admin_required
@@ -62,11 +123,55 @@ def performance(request):
 def audit_log(request):
     entries = AuditLog.objects.select_related("actor")
     query = request.GET.get("q", "").replace("\x00", "").strip()
+    category = request.GET.get("category", "").strip()
+    actor_id = request.GET.get("actor", "").strip()
+    period_form = PeriodForm(request.GET, default="all")
+    entries = entries.filter(period_form.get_period().q("created_at"))
     if query:
-        entries = entries.filter(description__icontains=query) | entries.filter(action__icontains=query) | entries.filter(actor__full_name__icontains=query)
-    return render_results(request, "panel/audit_log.html", {"page": paginate(request, entries, 50), "q": query})
+        entries = entries.filter(Q(description__icontains=query) | Q(action__icontains=query) | Q(actor__full_name__icontains=query))
+    if category in ("auth", "account", "lead", "leads", "report"):
+        if category == "leads":
+            entries = entries.filter(Q(action__startswith="lead.") | Q(action__startswith="leads."))
+        else:
+            entries = entries.filter(action__startswith=f"{category}.")
+    selected_actor = None
+    if actor_id.isdecimal():
+        entries = entries.filter(actor_id=actor_id)
+        selected_actor = User.objects.filter(pk=actor_id).first()
+    chips = active_filter_chips(request, [
+        ("q", "Search", query),
+        ("category", "Category", {"auth": "Sign-in & security", "account": "Accounts", "leads": "Leads & imports", "report": "Exports"}.get(category, "")),
+        ("actor", "Actor", selected_actor),
+        ("period", "Period", period_form.get_period().label if request.GET.get("period") not in (None, "", "all") else ""),
+    ])
+    return render_results(request, "panel/audit_log.html", {
+        "page": paginate(request, entries, 50), "q": query, "category": category, "actor": actor_id,
+        "actors": User.objects.all(), "period_form": period_form, "chips": chips,
+    })
 
 
 @admin_required
 def settings(request):
-    return render(request, "panel/settings.html")
+    stages = [
+        {"name": name, "closed": any(code in CLOSED_STATUSES for code in codes),
+         "statuses": [LeadStatus(code).label for code in codes]}
+        for _, name, codes in STAGES
+    ]
+    activity_types = [
+        {"name": label, "outcomes": [o.label for o in OUTCOMES_BY_TYPE[ActivityType(code)]]}
+        for code, label in ActivityType.choices
+    ]
+    return render(request, "panel/settings.html", {
+        "stages": stages,
+        "activity_types": activity_types,
+        "config": {
+            "country_code": django_settings.DEFAULT_COUNTRY_CODE,
+            "number_length": django_settings.NATIONAL_NUMBER_LENGTH,
+            "import_mb": django_settings.IMPORT_MAX_BYTES // 1024 // 1024,
+            "import_rows": django_settings.IMPORT_MAX_ROWS,
+            "pdf_rows": django_settings.PDF_MAX_ROWS,
+            "lockout_attempts": django_settings.LOGIN_MAX_FAILURES,
+            "lockout_minutes": django_settings.LOGIN_LOCKOUT_SECONDS // 60,
+            "time_zone": django_settings.TIME_ZONE,
+        },
+    })

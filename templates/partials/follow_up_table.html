@@ -1,14 +1,20 @@
 {% if rows %}
 <table class="table stack">
-  <thead><tr><th>Due</th><th>Customer</th>{% if user.is_admin %}<th>Employee</th>{% endif %}<th>Lead status</th><th class="wide-only">Remarks</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
+  <thead><tr>
+    {% include "partials/sort_th.html" with key="due" label="Due" sort=sort %}
+    {% include "partials/sort_th.html" with key="customer" label="Customer" sort=sort %}
+    {% if user.is_admin %}{% include "partials/sort_th.html" with key="employee" label="Employee" sort=sort %}{% endif %}
+    {% include "partials/sort_th.html" with key="status" label="Lead status" sort=sort %}
+    <th class="wide-only">Remarks</th><th><span class="visually-hidden">Actions</span></th>
+  </tr></thead>
   <tbody>
   {% for f in rows %}{% if user.is_admin %}{% url 'panel:lead_detail' f.lead_id as lead_url %}{% else %}{% url 'workspace:lead_detail' f.lead_id as lead_url %}{% endif %}<tr>
     <td class="nowrap title">{% include "partials/due_badge.html" %}<div class="mt-1">{{ f.due_at|date:"d M Y, g:i A" }}</div>{% if f.is_overdue %}<div class="small late">{{ f.due_at|timesince }} late</div>{% elif f.closed_at %}<div class="muted small">Completed {{ f.closed_at|date:"d M, g:i A" }}</div>{% endif %}</td>
-    <td data-label="Customer"><div><a class="fw-semibold" href="{{ lead_url }}">{{ f.lead.customer_name }}</a><div class="small"><a class="muted" href="tel:{{ f.lead.phone }}">{{ f.lead.phone }}</a></div></div></td>
+    <td data-label="Customer"><div><a class="fw-semibold" href="{{ lead_url }}">{{ f.lead.customer_name }}</a><div class="small phone-inline"><a class="muted" href="tel:{{ f.lead.phone }}">{{ f.lead.phone }}</a><button type="button" class="btn btn-icon btn-xs" data-copy-text="{{ f.lead.phone }}" title="Copy {{ f.lead.phone }}" aria-label="Copy phone {{ f.lead.phone }}"><i class="bi bi-copy" aria-hidden="true"></i></button></div></div></td>
     {% if user.is_admin %}<td data-label="Employee">{{ f.employee }}</td>{% endif %}
     <td data-label="Lead status">{% include "partials/status.html" with lead=f.lead %}</td>
     <td class="remarks prewrap small text wide-only" data-label="Remarks">{{ f.closing_remarks|default:f.remarks|truncatechars:160 }}</td>
-    <td class="row-actions"><div>{% if f.status == "PENDING" %}<a class="btn btn-sm btn-primary" href="{{ lead_url }}#complete">Complete</a><a class="btn btn-sm btn-outline-secondary" href="{{ lead_url }}#follow-up">Reschedule</a>{% else %}<a class="btn btn-sm btn-outline-secondary" href="{{ lead_url }}">View</a>{% endif %}</div></td>
+    <td class="row-actions"><div>{% if f.status == "PENDING" %}<button type="button" class="btn btn-sm btn-primary" data-quick-complete data-follow-up-id="{{ f.pk }}" data-lead-name="{{ f.lead.customer_name }}" data-lead-status="{{ f.lead.status }}"><i class="bi bi-check2" aria-hidden="true"></i> Complete</button><a class="btn btn-sm btn-outline-secondary" href="{{ lead_url }}#follow-up">Reschedule</a>{% else %}<a class="btn btn-sm btn-outline-secondary" href="{{ lead_url }}">View</a>{% endif %}</div></td>
   </tr>{% endfor %}
   </tbody>
 </table>

@@ -66,3 +66,27 @@ class FollowUpForm(StyledFormMixin, forms.Form):
         if value <= timezone.now():
             raise forms.ValidationError("Choose a time in the future.")
         return value
+
+
+class QuickCompleteFollowUpForm(StyledFormMixin, forms.Form):
+    """Compact form for completing a pending follow-up directly from a listing or dashboard."""
+
+    activity_type = forms.ChoiceField(label="Type", choices=ActivityType.choices)
+    outcome = forms.ChoiceField(choices=Outcome.choices)
+    new_status = forms.ChoiceField(label="Lead status", choices=LeadStatus.choices)
+    remarks = forms.CharField(label="Outcome remarks", max_length=2000, widget=forms.Textarea(attrs={"rows": 3}))
+    next_follow_up_at = forms.DateTimeField(label="Schedule next follow-up", required=False, widget=DateTimeInput())
+
+    def clean(self):
+        data = super().clean()
+        kind, outcome = data.get("activity_type"), data.get("outcome")
+        if kind and outcome and outcome not in OUTCOMES_BY_TYPE[kind]:
+            self.add_error("outcome", f"This outcome doesn't apply to “{ActivityType(kind).label}”.")
+        due, status = data.get("next_follow_up_at"), data.get("new_status")
+        if due and due <= timezone.now():
+            self.add_error("next_follow_up_at", "Choose a time in the future.")
+        if due and status in CLOSED_STATUSES:
+            self.add_error("next_follow_up_at", "A closed lead can't have a next follow-up.")
+        if status == LeadStatus.FOLLOW_UP and not due and "next_follow_up_at" not in self.errors:
+            self.add_error("next_follow_up_at", "“Follow-up Required” needs a next follow-up date and time.")
+        return data

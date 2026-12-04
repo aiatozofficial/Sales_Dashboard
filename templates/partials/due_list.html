@@ -1,7 +1,15 @@
 {% for f in rows %}
 <div class="due">
-  <div class="who"><a class="fw-semibold" href="{% url 'workspace:lead_detail' f.lead_id %}">{{ f.lead.customer_name }}</a> <a class="small nowrap" href="tel:{{ f.lead.phone }}">{{ f.lead.phone }}</a>{% if f.remarks %}<div class="muted small clip" title="{{ f.remarks }}">{{ f.remarks }}</div>{% endif %}</div>
+  <div class="who">
+    <a class="fw-semibold" href="{% url 'workspace:lead_detail' f.lead_id %}">{{ f.lead.customer_name }}</a>
+    <a class="small nowrap" href="tel:{{ f.lead.phone }}">{{ f.lead.phone }}</a>
+    <button type="button" class="btn btn-icon btn-xs" data-copy-text="{{ f.lead.phone }}" title="Copy {{ f.lead.phone }}" aria-label="Copy phone {{ f.lead.phone }}"><i class="bi bi-copy" aria-hidden="true"></i></button>
+    {% if f.remarks %}<div class="muted small clip" title="{{ f.remarks }}">{{ f.remarks }}</div>{% endif %}
+  </div>
   <div>{% include "partials/due_badge.html" %}<div class="muted small">{{ f.due_at|date:"j M, g:i A" }}</div></div>
-  <div class="actions"><a class="btn btn-sm btn-primary" href="{% url 'workspace:lead_detail' f.lead_id %}#complete">Complete</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'workspace:lead_detail' f.lead_id %}#follow-up">Reschedule</a></div>
+  <div class="actions">
+    <button type="button" class="btn btn-sm btn-primary" data-quick-complete data-follow-up-id="{{ f.pk }}" data-lead-name="{{ f.lead.customer_name }}" data-lead-status="{{ f.lead.status }}"><i class="bi bi-check2" aria-hidden="true"></i> Complete</button>
+    <a class="btn btn-sm btn-outline-secondary" href="{% url 'workspace:lead_detail' f.lead_id %}#follow-up">Reschedule</a>
+  </div>
 </div>
 {% empty %}<div class="empty"><i class="bi bi-calendar-check" aria-hidden="true"></i>All done. Nothing else is due today.</div>{% endfor %}

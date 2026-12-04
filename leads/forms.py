@@ -11,6 +11,20 @@ from .models import CLOSED_STATUSES, STAGES, Lead, LeadImportBatch, LeadStatus, 
 from .validation import phone_key
 
 
+def search_leads(leads, text):
+    """Filter a lead queryset by customer name, email, company, phone, phone digits, or LD- code."""
+    text = (text or "").replace("\x00", "").strip()
+    if not text:
+        return leads
+    query = Q(customer_name__icontains=text) | Q(email__icontains=text) | Q(company_name__icontains=text) | Q(phone__icontains=text)
+    digits = re.sub(r"\D", "", text)
+    if len(digits) >= 4:
+        query |= Q(phone_key__contains=digits[-10:])
+    if match := re.fullmatch(r"(?:LD-?)?0*(\d{1,9})", text, re.IGNORECASE):
+        query |= Q(pk=int(match.group(1)))
+    return leads.filter(query)
+
+
 def source_choices():
     values = Lead.objects.exclude(source="").order_by("source").values_list("source", flat=True).distinct()
     return [(value, value) for value in values]
@@ -69,13 +83,7 @@ class LeadFilterForm(StyledFormMixin, forms.Form):
         self.is_valid()
         data = self.cleaned_data
         if text := data.get("q"):
-            query = Q(customer_name__icontains=text) | Q(email__icontains=text) | Q(company_name__icontains=text) | Q(phone__icontains=text)
-            digits = re.sub(r"\D", "", text)
-            if len(digits) >= 4:
-                query |= Q(phone_key__contains=digits[-10:])
-            if match := re.fullmatch(r"(?:LD-?)?0*(\d{1,9})", text.strip(), re.IGNORECASE):
-                query |= Q(pk=int(match.group(1)))
-            leads = leads.filter(query)
+            leads = search_leads(leads, text)
         if data.get("status") == "OPEN":
             leads = leads.open()
         elif data.get("status"):

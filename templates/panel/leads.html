@@ -18,6 +18,7 @@
   </div></div>
 </form>
 <div class="card" id="results">{% partialdef results inline %}
+{% include "partials/active_filters.html" %}
 {% include "partials/lead_tabs.html" %}
 {% if page.paginator.count %}{% include "partials/lead_bulk_table.html" %}
 {% elif request.GET %}{% include "partials/no_match.html" with text="No leads match these filters." %}

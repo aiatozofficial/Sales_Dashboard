@@ -213,6 +213,172 @@
   syncTabs();
   document.addEventListener("htmx:afterSettle", syncTabs);
 
+  // Toast helper & auto-dismiss for success/info messages
+  function showToast(text, tone = "success") {
+    const stack = document.getElementById("live-toasts");
+    if (!stack) return;
+    const item = document.createElement("div");
+    item.className = `alert alert-${tone} alert-dismissible fade show shadow-toast`;
+    item.setAttribute("role", "status");
+    const span = document.createElement("span");
+    span.textContent = text;
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "btn-close";
+    close.setAttribute("data-bs-dismiss", "alert");
+    close.setAttribute("aria-label", "Close");
+    item.append(span, close);
+    stack.append(item);
+    setTimeout(() => { bootstrap.Alert.getOrCreateInstance(item).close(); }, 3500);
+  }
+  document.querySelectorAll("[data-auto-dismiss]").forEach((el) => {
+    const delay = Number(el.dataset.autoDismiss) || 5000;
+    setTimeout(() => { bootstrap.Alert.getOrCreateInstance(el).close(); }, delay);
+  });
+
+  // 1-click copy for phone numbers & inline snippets
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-copy-text]");
+    if (!button) return;
+    const value = button.dataset.copyText || "";
+    let copied = true;
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch {
+      const temp = document.createElement("textarea");
+      temp.value = value;
+      temp.setAttribute("readonly", "");
+      temp.className = "visually-hidden";
+      document.body.append(temp);
+      temp.select();
+      copied = document.execCommand("copy");
+      temp.remove();
+    }
+    const icon = button.querySelector("i");
+    if (icon) {
+      const original = icon.className;
+      icon.className = "bi bi-check2";
+      setTimeout(() => { icon.className = original; }, 1600);
+    }
+    const msg = copied ? `Copied ${value}` : "Press Ctrl+C to copy";
+    const announce = document.getElementById("announce");
+    if (announce) announce.textContent = msg;
+    showToast(msg, copied ? "success" : "info");
+  });
+
+  // Password visibility toggle on login
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-toggle-password]");
+    if (!button) return;
+    const input = document.getElementById(button.dataset.togglePassword);
+    if (!input) return;
+    const showing = input.type === "text";
+    input.type = showing ? "password" : "text";
+    button.setAttribute("aria-pressed", String(!showing));
+    button.setAttribute("aria-label", showing ? "Show password" : "Hide password");
+    const icon = button.querySelector("i");
+    if (icon) icon.className = showing ? "bi bi-eye" : "bi bi-eye-slash";
+  });
+
+  // Global Quick Lead Search in topbar
+  const qsRoot = document.querySelector("[data-quick-search]");
+  if (qsRoot) {
+    const input = qsRoot.querySelector("input[type=search]");
+    const dropdown = document.getElementById("quick-search-results");
+    const closeQS = () => { if (dropdown) dropdown.hidden = true; };
+    document.addEventListener("htmx:afterSwap", (event) => {
+      if (event.detail.target === dropdown) dropdown.hidden = !input.value.trim();
+    });
+    input?.addEventListener("focus", () => {
+      if (input.value.trim().length >= 2 && dropdown.innerHTML.trim()) dropdown.hidden = false;
+    });
+    document.addEventListener("click", (event) => {
+      if (!qsRoot.contains(event.target)) closeQS();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") { closeQS(); if (document.activeElement === input) input.blur(); }
+      const tag = document.activeElement?.tagName;
+      const editing = ["INPUT", "TEXTAREA", "SELECT"].includes(tag) || document.activeElement?.isContentEditable;
+      if (!editing && ((event.key === "/" && !event.ctrlKey && !event.metaKey) || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k"))) {
+        event.preventDefault();
+        input?.focus();
+        input?.select();
+      }
+    });
+  }
+
+  // Quick follow-up completion modal
+  const qcModalEl = document.getElementById("quick-complete-modal");
+  const qcOutcomesSrc = document.getElementById("quick-outcomes-by-type");
+  if (qcModalEl && qcOutcomesSrc) {
+    const allowed = JSON.parse(qcOutcomesSrc.textContent);
+    const qcType = qcModalEl.querySelector("[name=activity_type]");
+    const qcOutcome = qcModalEl.querySelector("[name=outcome]");
+    const qcOptions = qcOutcome ? [...qcOutcome.options] : [];
+    const syncQC = () => {
+      if (!qcType || !qcOutcome) return;
+      const current = qcOutcome.value;
+      qcOutcome.replaceChildren(...qcOptions.filter((opt) => (allowed[qcType.value] || []).includes(opt.value)));
+      if ((allowed[qcType.value] || []).includes(current)) qcOutcome.value = current;
+      else qcOutcome.selectedIndex = 0;
+    };
+    qcType?.addEventListener("change", syncQC);
+    document.addEventListener("click", (event) => {
+      const trigger = event.target.closest("[data-quick-complete]");
+      if (!trigger) return;
+      qcModalEl.querySelector("[data-qc-id]").value = trigger.dataset.followUpId || "";
+      qcModalEl.querySelector("[data-qc-lead]").textContent = trigger.dataset.leadName || "";
+      const statusField = qcModalEl.querySelector("[name=new_status]");
+      if (statusField && trigger.dataset.leadStatus) statusField.value = trigger.dataset.leadStatus;
+      const remarks = qcModalEl.querySelector("[name=remarks]");
+      if (remarks) remarks.value = "";
+      const nextDue = qcModalEl.querySelector("[name=next_follow_up_at]");
+      if (nextDue) nextDue.value = "";
+      syncQC();
+      bootstrap.Modal.getOrCreateInstance(qcModalEl).show();
+    });
+  }
+
+  // Drag & drop upload dropzone
+  document.querySelectorAll("[data-dropzone]").forEach((zone) => {
+    const fileInput = zone.querySelector("input[type=file]");
+    const title = zone.querySelector("[data-dropzone-title]");
+    const sub = zone.querySelector("[data-dropzone-sub]");
+    const showFile = () => {
+      const f = fileInput?.files?.[0];
+      if (!f) return;
+      if (title) title.textContent = f.name;
+      if (sub) sub.textContent = `${(f.size / 1024).toFixed(1)} KB — ready to upload`;
+    };
+    fileInput?.addEventListener("change", showFile);
+    ["dragenter", "dragover"].forEach((ev) => zone.addEventListener(ev, (e) => { e.preventDefault(); zone.classList.add("is-dragover"); }));
+    ["dragleave", "drop"].forEach((ev) => zone.addEventListener(ev, () => zone.classList.remove("is-dragover")));
+    zone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      if (fileInput && e.dataTransfer?.files?.length) {
+        fileInput.files = e.dataTransfer.files;
+        showFile();
+      }
+    });
+  });
+
+  // Live filter for long checkbox lists (e.g. distribution employee selection)
+  document.addEventListener("input", (event) => {
+    const input = event.target.closest("[data-filter-list]");
+    if (!input) return;
+    const container = document.querySelector(input.dataset.filterList);
+    if (!container) return;
+    const q = input.value.trim().toLowerCase();
+    container.querySelectorAll("[data-filter-item]").forEach((item) => {
+      item.classList.toggle("d-none", Boolean(q) && !item.textContent.toLowerCase().includes(q));
+    });
+  });
+
+  // Re-apply proportional stack bars after HTMX swaps
+  document.addEventListener("htmx:afterSettle", () => {
+    document.querySelectorAll("[data-grow]").forEach((part) => { part.style.flexGrow = part.dataset.grow; });
+  });
+
   // Lists: show that they are loading, then tell screen readers what is shown.
   document.addEventListener("htmx:beforeRequest", (event) => {
     if (event.detail.target.id === "results") event.detail.target.setAttribute("aria-busy", "true");

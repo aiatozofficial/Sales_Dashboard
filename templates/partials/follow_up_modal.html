@@ -1,0 +1,31 @@
+{# Quick follow-up completion modal. Needs complete_url, quick_complete_form, quick_outcomes_by_type. #}
+<div class="modal fade" tabindex="-1" id="quick-complete-modal" aria-labelledby="quick-complete-title">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content" method="post" action="{{ complete_url }}">
+      {% csrf_token %}
+      <input type="hidden" name="follow_up" value="" data-qc-id>
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="quick-complete-title">Complete follow-up</h2>
+          <div class="muted small" data-qc-lead></div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row gx-3">
+          {% include "partials/field.html" with field=quick_complete_form.activity_type class="col-6 mb-3" %}
+          {% include "partials/field.html" with field=quick_complete_form.outcome class="col-6 mb-3" %}
+        </div>
+        {% include "partials/field.html" with field=quick_complete_form.new_status %}
+        {% include "partials/field.html" with field=quick_complete_form.remarks %}
+        {% include "partials/field.html" with field=quick_complete_form.next_follow_up_at class="mb-0" %}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button class="btn btn-primary"><i class="bi bi-check2-circle" aria-hidden="true"></i> Complete &amp; save</button>
+      </div>
+      {{ quick_outcomes_by_type|json_script:"quick-outcomes-by-type" }}
+    </form>
+  </div>
+</div>

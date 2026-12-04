@@ -1,0 +1,10 @@
+{# Reusable sortable column header. Needs key, label, sort; optional class, hx (default true). #}
+{% with desc="-"|add:key %}
+<th class="{{ class }}"{% if sort == key %} aria-sort="ascending"{% elif sort == desc %} aria-sort="descending"{% endif %}>
+  {% if sort == key %}{% with next_sort=desc %}
+  <a class="sort-link active" href="{{ request.path }}{% querystring sort=next_sort page=None %}"{% if hx|default:True %} hx-get="{{ request.path }}{% querystring sort=next_sort page=None %}" hx-target="#results" hx-push-url="true" hx-indicator="#loading"{% endif %}>{{ label }} <i class="bi bi-arrow-up" aria-hidden="true"></i></a>
+  {% endwith %}{% else %}{% with next_sort=key %}
+  <a class="sort-link {% if sort == desc %}active{% endif %}" href="{{ request.path }}{% querystring sort=next_sort page=None %}"{% if hx|default:True %} hx-get="{{ request.path }}{% querystring sort=next_sort page=None %}" hx-target="#results" hx-push-url="true" hx-indicator="#loading"{% endif %}>{{ label }} {% if sort == desc %}<i class="bi bi-arrow-down" aria-hidden="true"></i>{% else %}<i class="bi bi-arrow-down-up sort-idle" aria-hidden="true"></i>{% endif %}</a>
+  {% endwith %}{% endif %}
+</th>
+{% endwith %}

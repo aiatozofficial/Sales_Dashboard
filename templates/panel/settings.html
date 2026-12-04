@@ -1,12 +1,59 @@
 {% extends "panel/base.html" %}
+{% load humanize %}
 {% block title %}Settings{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Settings</h1></div>
-<section class="card"><div class="list-group list-group-flush">
-  {% if user.is_super_admin %}
-  <a class="list-group-item list-group-item-action" href="{% url 'panel:administrators' %}"><span class="fw-semibold">Administrators</span><div class="muted small">Add administrators, reset their passwords and control their access</div></a>
-  <a class="list-group-item list-group-item-action" href="{% url 'panel:audit_log' %}"><span class="fw-semibold">Audit log</span><div class="muted small">Who did what, and when</div></a>
-  {% endif %}
-  <a class="list-group-item list-group-item-action" href="{% url 'password_change' %}"><span class="fw-semibold">Change password</span><div class="muted small">For your own account, {{ user.email }}</div></a>
-</div></section>
+<div class="page-head"><div><h1>Settings</h1><span class="muted small">Access management, pipeline definitions, and system policies</span></div></div>
+<div class="row g-3">
+  <div class="col-lg-6">
+    <section class="card mb-3">
+      <div class="card-head"><h2>Account &amp; Security</h2></div>
+      <div class="list-group list-group-flush">
+        {% if user.is_super_admin %}
+        <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between" href="{% url 'panel:administrators' %}"><div><span class="fw-semibold">Administrators</span><div class="muted small">Add administrators, reset their passwords and control their access</div></div><i class="bi bi-chevron-right muted" aria-hidden="true"></i></a>
+        <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between" href="{% url 'panel:audit_log' %}"><div><span class="fw-semibold">Audit log</span><div class="muted small">Who did what, and when</div></div><i class="bi bi-chevron-right muted" aria-hidden="true"></i></a>
+        {% endif %}
+        <a class="list-group-item list-group-item-action d-flex align-items-center justify-content-between" href="{% url 'password_change' %}"><div><span class="fw-semibold">Change password</span><div class="muted small">For your own account, {{ user.email }}</div></div><i class="bi bi-chevron-right muted" aria-hidden="true"></i></a>
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>System Configuration</h2><span class="muted small">Environment settings</span></div>
+      <div class="card-body">
+        <dl class="facts">
+          <div><dt>Time zone</dt><dd>{{ config.time_zone }}</dd></div>
+          <div><dt>Default phone code</dt><dd>+{{ config.country_code }} ({{ config.number_length }} digits)</dd></div>
+          <div><dt>Import limit</dt><dd>{{ config.import_mb }} MB / {{ config.import_rows|intcomma }} rows</dd></div>
+          <div><dt>PDF export limit</dt><dd>{{ config.pdf_rows|intcomma }} rows</dd></div>
+          <div><dt>Sign-in lockout</dt><dd>{{ config.lockout_attempts }} attempts / {{ config.lockout_minutes }} min</dd></div>
+        </dl>
+      </div>
+    </section>
+  </div>
+  <div class="col-lg-6">
+    <section class="card mb-3">
+      <div class="card-head"><h2>Lead Pipeline Stages</h2><span class="muted small">Active vs. closed workload rules</span></div>
+      <div class="list-group list-group-flush">
+        {% for stage in stages %}
+        <div class="list-group-item">
+          <div class="d-flex align-items-center justify-content-between mb-1">
+            <strong>{{ stage.name }}</strong>
+            <span class="badge-pill {% if stage.closed %}pill-muted{% else %}pill-brand{% endif %}">{% if stage.closed %}Excluded from workload{% else %}Counts toward workload{% endif %}</span>
+          </div>
+          <div class="muted small">{{ stage.statuses|join:", " }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Activity Types &amp; Outcomes</h2></div>
+      <div class="list-group list-group-flush">
+        {% for item in activity_types %}
+        <div class="list-group-item">
+          <strong class="d-block mb-1">{{ item.name }}</strong>
+          <div class="muted small">{{ item.outcomes|join:" · " }}</div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+</div>
 {% endblock %}

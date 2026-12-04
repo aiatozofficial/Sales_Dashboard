@@ -1,0 +1,10 @@
+{% if chips %}
+<div class="active-filters" aria-label="Active filters">
+  <span class="muted small">Filtered by:</span>
+  {% for c in chips %}
+  <a class="filter-chip" href="{{ request.path }}{% if c.query %}?{{ c.query }}{% endif %}" hx-get="{{ request.path }}{% if c.query %}?{{ c.query }}{% endif %}" hx-target="#results" hx-push-url="true" hx-indicator="#loading" title="Remove {{ c.label }} filter">
+    <span class="muted">{{ c.label }}:</span> <strong>{{ c.value }}</strong> <i class="bi bi-x" aria-hidden="true"></i>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}

@@ -11,13 +11,22 @@ from django.views.decorators.http import require_POST
 from accounts.permissions import admin_required
 from activities.actions import handle_lead_post, lead_context
 from audit.services import record
-from config.web import paginate, render_results
+from config.web import active_filter_chips, apply_sort, paginate, render_results
 from leads import importing
 from leads.forms import AssignForm, DistributionForm, LeadFilterForm, LeadForm, MappingForm, UploadForm
-from leads.models import CLOSED_STATUSES, Lead, LeadImportBatch, LeadImportRow
+from leads.models import CLOSED_STATUSES, Lead, LeadImportBatch, LeadImportRow, Priority
 from leads.services import PlanChanged, assign_leads, distribute, eligible_employees, plan_distribution, plan_signature, unassign_leads
 from reports import catalog
-from reports.exporters import FORMATS, TooManyRows, export
+from reports.exporters import FORMATS, TooManyRows, export, to_xlsx
+
+LEAD_SORTS = {
+    "name": "customer_name",
+    "status": "status",
+    "priority": "priority",
+    "owner": "assigned_to__full_name",
+    "created": "created_at",
+    "follow_up": "next_follow_up_at",
+}
 
 
 def _filtered(request, data=None):
@@ -25,14 +34,33 @@ def _filtered(request, data=None):
     return form, form.apply(Lead.objects.visible_to(request.user))
 
 
+def _lead_chips(request, form):
+    form.is_valid()
+    data = form.cleaned_data
+    status_labels = dict(form.fields["status"].choices) if "status" in form.fields else {}
+    employee_labels = dict(form.fields["employee"].choices) if "employee" in form.fields else {}
+    return active_filter_chips(request, [
+        ("q", "Search", data.get("q")),
+        ("status", "Status", status_labels.get(data.get("status"), "") if data.get("status") else ""),
+        ("employee", "Owner", employee_labels.get(data.get("employee"), "") if data.get("employee") else ""),
+        ("priority", "Priority", Priority(data["priority"]).label if data.get("priority") else ""),
+        ("source", "Source", data.get("source")),
+        ("created_from", "From", data.get("created_from")),
+        ("created_to", "To", data.get("created_to")),
+        ("batch", "Import", data.get("batch")),
+    ])
+
+
 @admin_required
 def leads(request):
     form, items = _filtered(request)
-    page = paginate(request, items.select_related("assigned_to").with_next_follow_up())
+    items = items.select_related("assigned_to").with_next_follow_up()
+    items, sort = apply_sort(request, items, LEAD_SORTS)
+    page = paginate(request, items)
     return render_results(request, "panel/leads.html", {
         "form": form, "page": page, "tabs": form.tabs(Lead.objects.visible_to(request.user)), "formats": FORMATS,
         "assign_form": AssignForm(auto_id="assign_%s"), "assign_query": request.GET.urlencode(),
-        "waiting": Lead.objects.unassigned().open().count(),
+        "waiting": Lead.objects.unassigned().open().count(), "sort": sort, "chips": _lead_chips(request, form),
     })
 
 
@@ -89,7 +117,9 @@ def lead_detail(request, pk):
     saved, forms = handle_lead_post(request, lead)
     if saved:
         return redirect("panel:lead_detail", pk=pk)
-    return render(request, "panel/lead_detail.html", {**lead_context(lead), **forms, "assign_form": AssignForm(auto_id="assign_%s")})
+    return render(request, "panel/lead_detail.html", {
+        **lead_context(lead), **forms, "assign_form": AssignForm(auto_id="assign_%s"),
+    })
 
 
 @admin_required
@@ -147,10 +177,12 @@ def distribution_manual(request):
     filters = request.GET.copy()
     filters["employee"], filters["status"] = "none", "OPEN"
     form, items = _filtered(request, filters)
-    page = paginate(request, items.select_related("assigned_to").with_next_follow_up())
+    items = items.select_related("assigned_to").with_next_follow_up()
+    items, sort = apply_sort(request, items, LEAD_SORTS)
+    page = paginate(request, items)
     return render_results(request, "panel/distribution_manual.html", {
         **_distribution_context(request), "form": form, "page": page,
-        "assign_form": AssignForm(auto_id="assign_%s"), "assign_query": filters.urlencode(),
+        "assign_form": AssignForm(auto_id="assign_%s"), "assign_query": filters.urlencode(), "sort": sort,
     })
 
 
@@ -216,6 +248,20 @@ def import_upload(request):
         else:
             return redirect("panel:import_mapping", pk=batch.pk)
     return render(request, "panel/import_upload.html", {"form": form, "fields": importing.IMPORT_FIELDS.values()})
+
+
+@admin_required
+def import_template(request):
+    """Download a sample Excel template with all supported import columns."""
+    sample = catalog.Report(
+        title="Lead Import Template",
+        columns=["Customer Name", "Phone Number", "Email", "Company Name", "Lead Source", "City", "Product or Service", "Priority", "Remarks"],
+        source=[
+            ["Aarav Mehta", "9876543210", "aarav.mehta@example.com", "Mehta Traders", "Website", "Mumbai", "Annual Plan", "High", "Requested pricing brochure"],
+            ["Priya Nair", "+91 98111 22334", "priya.nair@example.com", "Bluepeak Interiors", "Trade fair", "Bengaluru", "Consultation", "Medium", "Interested in demo next week"],
+        ],
+    )
+    return to_xlsx(sample, "lead-import-template")
 
 
 @admin_required

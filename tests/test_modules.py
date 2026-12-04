@@ -187,3 +187,88 @@ class ReportCentreTests(ModuleTestCase):
             text = b"".join(file.streaming_content).decode()
             for content in (page, text):
                 self.assertEqual({r for r in ("By phone", "By mail", "Missed") if r in content}, expected)
+
+
+class EnhancementsTests(ModuleTestCase):
+    def test_quick_search_respects_role_isolation(self):
+        mine, other, pool = self.make_leads(3)
+        mine.customer_name = "Zara Khan"
+        other.customer_name = "Zara Patel"
+        pool.customer_name = "Zara Unassigned"
+        mine.save()
+        other.save()
+        pool.save()
+        assign_leads([mine.pk], self.ann, actor=self.admin)
+        assign_leads([other.pk], self.bob, actor=self.admin)
+
+        self.client.force_login(self.ann)
+        emp_resp = self.client.get(reverse("quick_search"), {"q": "Zara\x00"})
+        self.assertEqual(emp_resp.status_code, 200)
+        self.assertContains(emp_resp, "Zara Khan")
+        self.assertNotContains(emp_resp, "Zara Patel")
+        self.assertNotContains(emp_resp, "Zara Unassigned")
+
+        self.client.force_login(self.admin)
+        adm_resp = self.client.get(reverse("quick_search"), {"q": "Zara"})
+        self.assertContains(adm_resp, "Zara Khan")
+        self.assertContains(adm_resp, "Zara Patel")
+        self.assertContains(adm_resp, "Zara Unassigned")
+
+    def test_sorting_and_filter_chips(self):
+        a, b = self.make_leads(2)
+        a.customer_name, b.customer_name = "Aaron", "Zed"
+        a.save()
+        b.save()
+        assign_leads([a.pk, b.pk], self.ann, actor=self.admin)
+
+        asc = self.open("panel:leads", sort="name").context["page"].object_list
+        desc = self.open("panel:leads", sort="-name").context["page"].object_list
+        self.assertEqual([lead.customer_name for lead in asc], ["Aaron", "Zed"])
+        self.assertEqual([lead.customer_name for lead in desc], ["Zed", "Aaron"])
+
+        filtered = self.open("panel:leads", status="NEW", sort="invalid_field")
+        self.assertContains(filtered, "Filtered by:")
+        self.assertContains(filtered, "New")
+
+    def test_quick_follow_up_completion_and_isolation(self):
+        mine, other = self.make_leads(2)
+        assign_leads([mine.pk], self.ann, actor=self.admin)
+        assign_leads([other.pk], self.bob, actor=self.admin)
+        f_mine = FollowUp.objects.create(lead=mine, employee=self.ann, due_at=timezone.now() - timedelta(hours=1), created_by=self.ann)
+        f_other = FollowUp.objects.create(lead=other, employee=self.bob, due_at=timezone.now() - timedelta(hours=1), created_by=self.bob)
+
+        self.client.force_login(self.ann)
+        self.assertEqual(self.client.post(reverse("workspace:follow_up_complete"), {
+            "follow_up": f_other.pk, "activity_type": "CALL", "outcome": "CONNECTED", "new_status": "INTERESTED", "remarks": "Nope",
+        }).status_code, 404)
+
+        resp = self.client.post(reverse("workspace:follow_up_complete"), {
+            "follow_up": f_mine.pk, "activity_type": "CALL", "outcome": "CONNECTED", "new_status": "QUALIFIED",
+            "remarks": "Confirmed budget", "next": reverse("workspace:follow_ups"),
+        })
+        self.assertRedirects(resp, reverse("workspace:follow_ups"))
+        f_mine.refresh_from_db()
+        mine.refresh_from_db()
+        self.assertEqual(f_mine.status, FollowUp.Status.COMPLETED)
+        self.assertEqual(mine.status, "QUALIFIED")
+
+    def test_import_sample_template_download(self):
+        import io
+        from openpyxl import load_workbook
+
+        self.client.force_login(self.admin)
+        resp = self.client.get(reverse("panel:import_template"))
+        self.assertEqual(resp.status_code, 200)
+        wb = load_workbook(io.BytesIO(b"".join(resp.streaming_content)))
+        rows = list(wb.active.iter_rows(values_only=True))
+        self.assertEqual(rows[0][:3], ("Customer Name", "Phone Number", "Email"))
+        self.assertEqual(len(rows), 3)
+
+    def test_overview_period_and_audit_log_filters(self):
+        self.client.force_login(self.owner)
+        dash = self.client.get(reverse("panel:dashboard"), {"period": "7d"})
+        self.assertEqual(dash.status_code, 200)
+        self.assertEqual(dash.context["period_key"], "7d")
+        audit = self.client.get(reverse("panel:audit_log"), {"category": "auth", "period": "30d"})
+        self.assertEqual(audit.status_code, 200)
+        self.assertContains(audit, "Sign-in &amp; security")
