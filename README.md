@@ -54,7 +54,7 @@ Sign-in failures are counted from the audit log, so the protection also works af
 |---|---|
 | `accounts` | User model, roles, sign-in (`backends.py`, `throttle.py`), employee IDs, temporary passwords and setup links (`services.py`) |
 | `leads` | Leads, importing (`importing.py`), assignment and distribution (`services.py`) |
-| `activities` | Interactions and follow-ups (`services.py`) |
+| `activities` | Interactions and follow-ups (`services.py`), live team updates (`feed.py`) |
 | `reports` | Performance figures (`metrics.py`), analytics pages (`analytics.py`), chart data (`charts.py`), report list (`catalog.py`), Excel/CSV/PDF (`exporters.py`) |
 | `audit` | Append-only audit log |
 | `panel` / `workspace` | Admin pages / employee pages |

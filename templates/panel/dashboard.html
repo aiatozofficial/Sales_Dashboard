@@ -11,7 +11,7 @@
   <div class="actions">
     <div class="seg" role="group" aria-label="Overview period">
       {% for key, label in period_choices %}
-      <a class="seg-link" href="{% url 'panel:dashboard' %}?period={{ key }}" aria-pressed="{% if key == period_key %}true{% else %}false{% endif %}">{{ label }}</a>
+      <a class="seg-link" href="{% url 'panel:dashboard' %}?period={{ key }}"{% if key == period_key %} aria-current="true"{% endif %}>{{ label }}</a>
       {% endfor %}
     </div>
     <a class="btn btn-outline-secondary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload" aria-hidden="true"></i> Import leads</a>

@@ -604,7 +604,7 @@ a, .btn, .form-control, .form-select, .form-check-input, .item, .metric, .sum, .
 /* Segmented links (e.g. Overview period selector) */
 .seg a.seg-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: 1 0 auto; min-height: 30px; padding: 0 11px; border-radius: 7px; color: var(--ink-2); font-size: var(--text-sm); font-weight: 500; white-space: nowrap; text-decoration: none; }
 .seg a.seg-link:hover { color: var(--ink); text-decoration: none; }
-.seg a.seg-link[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(11, 46, 66, 0.2); font-weight: 600; }
+.seg a.seg-link[aria-current=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(11, 46, 66, 0.2); font-weight: 600; }
 
 /* Summary cards polish */
 .sum { box-shadow: var(--shadow-card); position: relative; }
