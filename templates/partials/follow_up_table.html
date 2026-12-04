@@ -12,4 +12,4 @@
   </tr>{% endfor %}
   </tbody>
 </table>
-{% else %}<div class="empty"><i class="bi bi-calendar-check"></i>{% if show == "today" %}Nothing more is due today.{% elif show == "overdue" %}Nothing is overdue.{% else %}No follow-ups here.{% endif %}</div>{% endif %}
+{% else %}<div class="empty"><i class="bi bi-calendar-check" aria-hidden="true"></i>{% if show == "today" %}Nothing more is due today.{% elif show == "overdue" %}Nothing is overdue.{% else %}No follow-ups here.{% endif %}</div>{% endif %}

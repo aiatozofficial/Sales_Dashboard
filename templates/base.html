@@ -11,7 +11,8 @@
   <link rel="stylesheet" href="{% static 'css/app.css' %}">
 </head>
 <body class="{% block body_class %}{% endblock %}">
-  <div id="loading" role="progressbar" aria-label="Loading"></div>
+  <div id="loading" aria-hidden="true"></div>
+  <div class="visually-hidden" role="status" id="announce"></div>
   {% block body %}{% endblock %}
   <script src="{% static 'vendor/bootstrap.bundle.min.js' %}"></script>
   <script src="{% static 'vendor/htmx.min.js' %}"></script>

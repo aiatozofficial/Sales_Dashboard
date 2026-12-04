@@ -7,7 +7,7 @@
   Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
   Chart.defaults.color = ink;
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) Chart.defaults.animation = false;
-  else Chart.defaults.animation.duration = 300;
+  else Chart.defaults.animation.duration = 200;
 
   // Value at the tip of each bar, for charts with a single series.
   const tipLabels = {
@@ -66,7 +66,7 @@
     });
     const values = { beginAtZero: true, grid: { color: grid }, border: { display: false }, ticks: { precision: 0, maxTicksLimit: 6 },
                      grace: spec.series.length === 1 && !line ? "12%" : 0 };
-    const names = { grid: { display: false }, border: { color: "#c2c2c2" }, ticks: line ? { maxRotation: 0, autoSkipPadding: 18 } : { autoSkip: false } };
+    const names = { grid: { display: false }, border: { color: css("--line-strong") }, ticks: line ? { maxRotation: 0, autoSkipPadding: 18 } : { autoSkip: false } };
 
     new Chart(card.querySelector("canvas"), {
       type: spec.kind,

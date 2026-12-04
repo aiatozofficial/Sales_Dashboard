@@ -1,8 +1,8 @@
 {% extends "panel/base.html" %}
 {% block title %}Lead import{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Lead import</h1><div class="actions"><a class="btn btn-primary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload"></i> Import leads</a></div></div>
-{% if waiting %}<div class="notice"><i class="bi bi-inbox"></i><strong>{{ waiting }} lead{{ waiting|pluralize }} waiting for an owner</strong><a class="btn btn-sm btn-outline-primary end" href="{% url 'panel:distribution' %}">Distribute</a></div>{% endif %}
+<div class="page-head"><h1>Lead import</h1><div class="actions"><a class="btn btn-primary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload" aria-hidden="true"></i> Import leads</a></div></div>
+{% if waiting %}<div class="notice"><i class="bi bi-inbox" aria-hidden="true"></i><strong>{{ waiting }} lead{{ waiting|pluralize }} waiting for an owner</strong><a class="btn btn-sm btn-outline-primary end" href="{% url 'panel:distribution' %}">Distribute</a></div>{% endif %}
 <div class="card" id="results">{% partialdef results inline %}
 {% if page.paginator.count %}<table class="table stack"><thead><tr><th>File</th><th>Uploaded</th><th>Status</th><th class="num">Records</th><th class="num">Imported</th><th class="num">Skipped</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody>
 {% for b in page %}<tr>
@@ -12,6 +12,6 @@
   <td class="num" data-label="Records">{{ b.total_count }}</td><td class="num" data-label="Imported">{{ b.imported_count }}</td>
   <td class="num" data-label="Skipped"><div>{{ b.skipped }}{% if b.skipped %}<div class="small"><a href="{% url 'panel:import_errors' b.pk %}">Error report</a></div>{% endif %}</div></td>
   <td class="row-actions"><div>{% if b.status == "MAPPING" or b.status == "PREVIEW" %}<a class="btn btn-sm btn-primary" href="{% url 'panel:import_detail' b.pk %}">Continue</a>{% elif b.waiting %}<a class="btn btn-sm btn-outline-primary" href="{% url 'panel:distribution' %}?batch={{ b.pk }}">Distribute {{ b.waiting }}</a>{% else %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'panel:import_detail' b.pk %}">View</a>{% endif %}</div></td></tr>{% endfor %}
-</tbody></table>{% include "partials/pager.html" %}{% else %}<div class="empty"><i class="bi bi-upload"></i>No files imported yet.</div>{% endif %}
+</tbody></table>{% include "partials/pager.html" %}{% else %}<div class="empty"><i class="bi bi-upload" aria-hidden="true"></i>No files imported yet. Choose Import leads to upload the first one.</div>{% endif %}
 {% endpartialdef %}</div>
 {% endblock %}

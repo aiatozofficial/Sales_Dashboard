@@ -22,9 +22,9 @@
 
 {% elif view == "employees" %}
 <section class="card mb-3">
-  <div class="card-head"><h2>Employee comparison</h2><span class="muted small">{{ period }}. Choose a column to sort by it</span><a class="btn btn-sm btn-outline-secondary end" data-keep-query href="{% url 'panel:report' 'performance' %}?period=30d"><i class="bi bi-download"></i> Download</a></div>
+  <div class="card-head"><h2>Employee comparison</h2><span class="muted small">{{ period }}. Choose a column to sort by it</span><a class="btn btn-sm btn-outline-secondary end" data-keep-query href="{% url 'panel:report' 'performance' %}?period=30d"><i class="bi bi-download" aria-hidden="true"></i> Download</a></div>
   <div class="table-responsive"><table class="table keep-first">
-    <thead><tr><th><a class="{% if not sort %}active{% endif %}" href="{{ request.path }}{% querystring sort=None %}">Employee</a></th>{% for key, label in columns.items %}<th class="num" {% if key == sort %}aria-sort="descending"{% endif %}><a class="{% if key == sort %}active{% endif %}" href="{{ request.path }}{% querystring sort=key %}">{{ label }}{% if key == sort %} <i class="bi bi-arrow-down"></i>{% endif %}</a></th>{% endfor %}</tr></thead>
+    <thead><tr><th><a class="{% if not sort %}active{% endif %}" href="{{ request.path }}{% querystring sort=None %}">Employee</a></th>{% for key, label in columns.items %}<th class="num" {% if key == sort %}aria-sort="descending"{% endif %}><a class="{% if key == sort %}active{% endif %}" href="{{ request.path }}{% querystring sort=key %}">{{ label }}{% if key == sort %} <i class="bi bi-arrow-down" aria-hidden="true"></i>{% endif %}</a></th>{% endfor %}</tr></thead>
     <tbody>{% for r in rows %}<tr><td><a class="fw-semibold" href="{% url 'panel:employee_detail' r.employee.pk %}{% querystring view=None sort=None %}">{{ r.employee }}</a>{% if not r.employee.is_active %} <span class="muted small">(inactive)</span>{% endif %}</td><td class="num">{{ r.assigned }}</td><td class="num">{{ r.active_leads }}</td><td class="num">{{ r.calls }}</td><td class="num">{{ r.connections }}</td><td class="num">{{ r.contacted }}</td><td class="num">{{ r.follow_ups_completed }}</td><td class="num">{{ r.pending }}</td><td class="num {% if r.overdue %}late{% endif %}">{{ r.overdue }}</td><td class="num">{{ r.qualified }}</td><td class="num">{{ r.converted }}</td><td class="num">{{ r.conversion_rate }}%</td></tr>{% empty %}<tr><td colspan="12" class="muted">No employees yet.</td></tr>{% endfor %}</tbody>
     <tfoot><tr><td>Team</td><td class="num">{{ team.assigned }}</td><td class="num">{{ team.active_leads }}</td><td class="num">{{ team.calls }}</td><td class="num">{{ team.connections }}</td><td class="num">{{ team.contacted }}</td><td class="num">{{ team.follow_ups_completed }}</td><td class="num">{{ team.pending }}</td><td class="num">{{ team.overdue }}</td><td class="num">{{ team.qualified }}</td><td class="num">{{ team.converted }}</td><td class="num">{{ team.conversion_rate }}%</td></tr></tfoot>
   </table></div>
@@ -35,13 +35,13 @@
 {% else %}
 {% include "partials/charts.html" %}
 <section class="card">
-  <div class="card-head"><h2>{{ person|default:"Whole team" }} per {{ unit }}</h2><span class="muted small">{{ period }}, newest first</span><a class="btn btn-sm btn-outline-secondary end" data-keep-query href="{% url 'panel:report' report_key %}?period=30d"><i class="bi bi-download"></i> Download</a></div>
+  <div class="card-head"><h2>{{ person|default:"Whole team" }} per {{ unit }}</h2><span class="muted small">{{ period }}, newest first</span><a class="btn btn-sm btn-outline-secondary end" data-keep-query href="{% url 'panel:report' report_key %}?period=30d"><i class="bi bi-download" aria-hidden="true"></i> Download</a></div>
   {% if page.paginator.count %}<div class="table-responsive"><table class="table keep-first">
     <thead><tr><th>{{ unit|capfirst }}{% if unit == "week" %} starting{% endif %}</th><th class="num">Assigned</th><th class="num">Calls</th><th class="num">Connected</th><th class="num">Leads contacted</th><th class="num">Follow-ups done</th><th class="num">Qualified</th><th class="num">Converted</th></tr></thead>
     <tbody>{% for r in page %}<tr><td class="nowrap">{{ r.label }}</td><td class="num">{{ r.assigned }}</td><td class="num">{{ r.calls }}</td><td class="num">{{ r.connections }}</td><td class="num">{{ r.contacted }}</td><td class="num">{{ r.follow_ups_completed }}</td><td class="num">{{ r.qualified }}</td><td class="num">{{ r.converted }}</td></tr>{% endfor %}</tbody>
   </table></div>
   {% if page.paginator.num_pages > 1 %}<nav class="pager" aria-label="Pages"><span class="muted small">{{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count }}</span><span class="links">{% if page.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="{{ request.path }}{% querystring page=page.previous_page_number %}">Previous</a>{% endif %}{% if page.has_next %}<a class="btn btn-sm btn-outline-secondary" href="{{ request.path }}{% querystring page=page.next_page_number %}">Next</a>{% endif %}</span></nav>{% endif %}
-  {% else %}<div class="empty"><i class="bi bi-graph-up"></i>Nothing recorded for this period yet.</div>{% endif %}
+  {% else %}<div class="empty"><i class="bi bi-graph-up" aria-hidden="true"></i>Nothing recorded for this period yet.</div>{% endif %}
 </section>
 {% endif %}
 {% endblock %}

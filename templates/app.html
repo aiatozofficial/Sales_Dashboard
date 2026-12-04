@@ -2,17 +2,19 @@
 {% load navigation %}
 {% block body %}
 {% navigation as nav %}
+<a class="btn btn-outline-primary skip" href="#main">Skip to content</a>
 <aside class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="sidebar" aria-label="Main navigation">
+  <div class="offcanvas-header d-lg-none"><button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="offcanvas" data-bs-target="#sidebar"><i class="bi bi-x-lg" aria-hidden="true"></i> Close menu</button></div>
   <div class="offcanvas-body">
-    <div class="brand"><i class="bi bi-bar-chart-line-fill"></i><span>Sales Management<small>{% if user.is_admin %}Administration{% else %}My workspace{% endif %}</small></span></div>
+    <div class="brand"><i class="bi bi-bar-chart-line-fill" aria-hidden="true"></i><span>Sales Management<small>{% if user.is_admin %}Administration{% else %}My workspace{% endif %}</small></span></div>
     {% for item in nav.items %}
-    <a class="item {% if item.active %}active{% endif %}" {% if item.active %}aria-current="page"{% endif %} {% if item.show %}data-show="{{ item.show }}"{% endif %} href="{{ item.url }}"><i class="bi bi-{{ item.icon }}"></i>{{ item.label }}{% if item.is_follow_ups and reminders.overdue %}<span class="count" title="Overdue">{{ reminders.overdue }}<span class="visually-hidden"> overdue</span></span>{% endif %}</a>
+    <a class="item {% if item.active %}active{% endif %}" {% if item.active %}aria-current="page"{% endif %} {% if item.show %}data-show="{{ item.show }}"{% endif %} href="{{ item.url }}"><i class="bi bi-{{ item.icon }}" aria-hidden="true"></i>{{ item.label }}{% if item.is_follow_ups and reminders.overdue %}<span class="count" title="Overdue">{{ reminders.overdue }}<span class="visually-hidden"> overdue</span></span>{% endif %}</a>
     {% endfor %}
   </div>
 </aside>
 <div class="main">
   <header class="topbar">
-    <button class="btn btn-sm btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-label="Open navigation"><i class="bi bi-list"></i></button>
+    <button class="btn btn-sm btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar"><i class="bi bi-list" aria-hidden="true"></i> Menu</button>
     {% if nav.section %}<nav aria-label="Breadcrumb"><ol class="breadcrumb">
       {% if nav.section.is_page %}<li class="breadcrumb-item active" aria-current="page">{{ nav.section.label }}</li>
       {% else %}<li class="breadcrumb-item"><a href="{{ nav.section.url }}">{{ nav.section.label }}</a></li><li class="breadcrumb-item active" aria-current="page">{% block crumb %}{% endblock %}</li>{% endif %}
@@ -20,10 +22,10 @@
     <div class="ms-auto d-flex align-items-center gap-3">
       {% include "partials/bell.html" %}
       <div class="dropdown">
-        <button class="btn user-menu p-0 border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Account menu for {{ user.full_name }}">
-          <span class="avatar">{{ user.initials }}</span>
+        <button class="btn user-menu p-0 border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+          <span class="visually-hidden">Account menu<span class="d-md-none"> for {{ user.full_name }}</span></span><span class="avatar" aria-hidden="true">{{ user.initials }}</span>
           <span class="d-none d-md-block">{{ user.full_name }}<small>{{ user.get_role_display }}</small></span>
-          <i class="bi bi-chevron-down small"></i>
+          <i class="bi bi-chevron-down small" aria-hidden="true"></i>
         </button>
         <ul class="dropdown-menu dropdown-menu-end">
           <li><a class="dropdown-item" href="{% url 'password_change' %}">Change password</a></li>
@@ -32,9 +34,9 @@
       </div>
     </div>
   </header>
-  <main class="content">
+  <main class="content" id="main" tabindex="-1">
     {% for message in messages %}
-      <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible" role="alert">{{ message }}<button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button></div>
+      <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="{% if message.tags == 'success' %}status{% else %}alert{% endif %}"><span>{{ message }}</span><button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close this message"></button></div>
     {% endfor %}
     {% block content %}{% endblock %}
   </main>

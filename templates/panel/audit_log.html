@@ -3,10 +3,10 @@
 {% block crumb %}Audit log{% endblock %}
 {% block content %}
 <div class="page-head"><h1>Audit log</h1></div>
-<form class="filters" hx-get="{{ request.path }}" hx-trigger="input delay:300ms, submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading"><div class="wide"><label class="form-label" for="q">Search</label><input class="form-control" type="search" id="q" name="q" value="{{ q }}" placeholder="Person, action or description"></div></form>
+<form class="filters" hx-get="{{ request.path }}" hx-trigger="input delay:300ms, submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading"><div class="wide"><label class="form-label" for="q">Search</label><input class="form-control" type="search" id="q" name="q" value="{{ q }}" placeholder="Person, action or description"></div>{% include "partials/reset_filters.html" %}</form>
 <div class="card" id="results">{% partialdef results inline %}
-{% if page.paginator.count %}<div class="table-responsive"><table class="table"><thead><tr><th>When</th><th>Who</th><th>What happened</th><th>Action</th><th>IP address</th></tr></thead><tbody>
-{% for e in page %}<tr><td class="nowrap">{{ e.created_at|date:"d M Y, g:i:s A" }}</td><td>{{ e.actor|default:"–" }}</td><td>{{ e.description }}</td><td class="muted small">{{ e.action }}</td><td class="muted small">{{ e.ip_address|default:"" }}</td></tr>{% endfor %}
-</tbody></table></div>{% include "partials/pager.html" %}{% else %}<div class="empty"><i class="bi bi-clock-history"></i>No entries match.</div>{% endif %}
+{% if page.paginator.count %}<table class="table stack"><thead><tr><th>When</th><th>Who</th><th>What happened</th><th class="wide-only">Code</th><th class="wide-only">IP address</th></tr></thead><tbody>
+{% for e in page %}<tr><td class="nowrap" data-label="When">{{ e.created_at|date:"d M Y, g:i:s A" }}</td><td data-label="Who">{{ e.actor|default:"–" }}</td><td class="prewrap" data-label="What happened">{{ e.description }}</td><td class="muted small wide-only" data-label="Code">{{ e.action }}</td><td class="muted small wide-only" data-label="IP address">{{ e.ip_address|default:"–" }}</td></tr>{% endfor %}
+</tbody></table>{% include "partials/pager.html" %}{% else %}{% include "partials/no_match.html" with text="No entries match this search." %}{% endif %}
 {% endpartialdef %}</div>
 {% endblock %}

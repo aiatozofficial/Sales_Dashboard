@@ -1,0 +1,2 @@
+{# A filtered list without results: say so, and offer the way back. #}
+<div class="empty"><i class="bi bi-search" aria-hidden="true"></i>{{ text }}{% if request.GET %}<div><a class="btn btn-outline-secondary" href="{{ request.path }}">Clear filters</a></div>{% endif %}</div>

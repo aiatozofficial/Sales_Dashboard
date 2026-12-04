@@ -4,15 +4,15 @@
   <div class="list-head small">
     <label><input class="form-check-input" type="checkbox" data-select-all> Select this page</label>
     <span class="muted">{{ page.paginator.count }} lead{{ page.paginator.count|pluralize }}</span>
-    {% if formats %}<div class="dropdown end"><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download"></i> Download list</button>
+    {% if formats %}<div class="dropdown end"><button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download" aria-hidden="true"></i> Download list</button>
       <ul class="dropdown-menu dropdown-menu-end">{% for key, label in formats.items %}<li><a class="dropdown-item" href="{% url 'panel:lead_export' %}{% querystring format=key page=None %}">{{ label }}</a></li>{% endfor %}</ul></div>{% endif %}
   </div>
   <div class="bulk" hidden>
     <strong><span data-selected>0</span> selected</strong>
     {% if page.paginator.num_pages > 1 %}<label data-all-matching data-total="{{ page.paginator.count }}" hidden class="small"><input type="checkbox" class="form-check-input" name="all_matching" value="1"> Select all {{ page.paginator.count }} matching leads</label>{% endif %}
     <span class="ms-auto"></span><label class="visually-hidden" for="assign_employee">Assign to</label>{{ assign_form.employee }} <label class="visually-hidden" for="assign_note">Note</label>{{ assign_form.note }}
-    <button class="btn btn-sm btn-primary" name="action" value="assign" data-confirm="Assign {n} lead(s) to {employee}?">Assign</button>
-    {% if not back %}<button class="btn btn-sm btn-outline-secondary" name="action" value="unassign" formnovalidate data-confirm="Return {n} lead(s) to the unassigned pool? Their pending follow-ups will be cancelled.">Unassign</button>{% endif %}
+    <button class="btn btn-sm btn-primary" name="action" value="assign" data-confirm="Assign {n} leads to {employee}?">Assign</button>
+    {% if not back %}<button class="btn btn-sm btn-outline-secondary" name="action" value="unassign" formnovalidate data-confirm="Return {n} leads to the unassigned pool? Their pending follow-ups will be cancelled.">Unassign</button>{% endif %}
   </div>
   <table class="table stack">
     <thead><tr><th><span class="visually-hidden">Select</span></th><th>Lead</th><th>Contact</th><th>Status</th><th>Owner</th><th>Next follow-up</th><th class="d-none d-xxl-table-cell">Received</th><th><span class="visually-hidden">Actions</span></th></tr></thead>

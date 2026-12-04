@@ -1,5 +1,5 @@
 (() => {
-  // Ask before anything that is hard to undo. {n} and {employee} in the question are filled in from the form.
+  // Ask before anything that is hard to undo. "{n} leads" and {employee} in the question are filled in from the form.
   const dialog = document.getElementById("confirm");
   let approved = null;
   document.addEventListener("submit", (event) => {
@@ -7,8 +7,9 @@
     const message = submitter?.dataset.confirm || form.dataset.confirm;
     if (message && approved !== form) {
       event.preventDefault();
+      const amount = form.querySelector("[data-selected]")?.textContent ?? "";
       dialog.querySelector("#confirm-text").textContent = message
-        .replace("{n}", () => form.querySelector("[data-selected]")?.textContent ?? "")
+        .replace("{n} leads", () => `${amount} ${amount === "1" ? "lead" : "leads"}`)
         .replace("{employee}", () => form.elements.employee?.selectedOptions[0]?.text ?? "");
       dialog.querySelector("#confirm-ok").textContent = (submitter?.textContent || "Continue").trim();
       dialog.querySelector("#confirm-ok").className = `btn ${submitter?.classList.contains("btn-outline-danger") ? "btn-danger" : "btn-primary"}`;
@@ -26,11 +27,13 @@
     if (event.target.method === "post") {
       if (event.target.dataset.sent) event.preventDefault();
       event.target.dataset.sent = "1";
+      submitter?.classList.add("busy");
       document.getElementById("loading")?.classList.add("htmx-request");
     }
   });
   window.addEventListener("pageshow", () => {
     document.querySelectorAll("form[data-sent]").forEach((form) => delete form.dataset.sent);
+    document.querySelectorAll(".btn.busy").forEach((button) => button.classList.remove("busy"));
     document.getElementById("loading")?.classList.remove("htmx-request");
   });
 
@@ -104,7 +107,7 @@
 
   // Side panels and dialogs of the lead page. They open from links such as #log, also when arriving from another page.
   const panels = { "#log": "log-panel", "#complete": "log-panel", "#follow-up": "follow-up-panel", "#assign": "assign-panel" };
-  function openPanel(hash) {
+  function openPanel(hash, opener) {
     const node = document.getElementById(panels[hash]);
     if (!node) return false;
     if (hash === "#complete") {
@@ -112,15 +115,17 @@
       if (box) box.checked = true;
     }
     const kind = node.classList.contains("modal") ? bootstrap.Modal : bootstrap.Offcanvas;
+    if (opener) node.addEventListener(kind === bootstrap.Modal ? "hidden.bs.modal" : "hidden.bs.offcanvas", () => opener.focus(), { once: true });
     kind.getOrCreateInstance(node).show();
     return true;
   }
   document.addEventListener("click", (event) => {
     const link = event.target.closest("a[href^='#']");
-    if (link && openPanel(link.getAttribute("href"))) event.preventDefault();
+    if (link && openPanel(link.getAttribute("href"), link)) event.preventDefault();
   });
   const invalid = document.querySelector("[data-has-errors]");
   if (invalid) openPanel(invalid.dataset.hasErrors);
+  else if (document.querySelector("form .is-invalid")) document.querySelector("form .is-invalid").focus();
   // Forget the hash, or saving and reloading would open the panel again.
   else if (openPanel(location.hash)) history.replaceState(null, "", location.pathname + location.search);
 
@@ -132,9 +137,9 @@
       item.classList.toggle("active", item === button);
       item.setAttribute("aria-pressed", item === button);
     });
-    document.querySelectorAll(".timeline > li").forEach((item) => {
-      item.hidden = !["all", item.dataset.group].includes(button.dataset.timeline);
-    });
+    const events = [...document.querySelectorAll(".timeline > li")];
+    events.forEach((item) => { item.hidden = !["all", item.dataset.group].includes(button.dataset.timeline); });
+    document.querySelector("[data-timeline-empty]").hidden = events.some((item) => !item.hidden);
   });
 
   // Report centre: find a report by name, and keep the chosen filters when changing to another report.
@@ -168,6 +173,44 @@
   document.addEventListener("htmx:historyRestore", syncFollowUpMenu);
   // Bootstrap leaves an empty style attribute after an animation. The security policy would report it when Back restores the page.
   document.addEventListener("htmx:beforeHistorySave", () => document.querySelectorAll('[style=""]').forEach((el) => el.removeAttribute("style")));
+
+  // Lists: show that they are loading, then tell screen readers what is shown.
+  document.addEventListener("htmx:beforeRequest", (event) => {
+    if (event.detail.target.id === "results") event.detail.target.setAttribute("aria-busy", "true");
+  });
+  document.addEventListener("htmx:afterRequest", (event) => {
+    if (event.detail.target.id !== "results") return;
+    event.detail.target.removeAttribute("aria-busy");
+    const summary = event.detail.target.querySelector(".pager > span, .empty");
+    if (event.detail.successful && summary) document.getElementById("announce").textContent = `Showing ${summary.textContent.trim()}`;
+    document.getElementById("list-error")?.remove();
+    if (event.detail.successful) return;
+    const alert = document.createElement("div");
+    alert.id = "list-error";
+    alert.className = "alert alert-danger";
+    alert.setAttribute("role", "alert");
+    alert.textContent = "The list could not be updated. Check your connection and try again.";
+    event.detail.target.before(alert);
+  });
+
+  // "Clear filters" is only offered while a filter is in use.
+  function syncClear() {
+    const used = [...new URLSearchParams(location.search)].some(([name, value]) => value && !["page", "show"].includes(name));
+    document.querySelectorAll("[data-clear-filters]").forEach((link) => { link.hidden = !used; });
+  }
+  // Wide tables scroll sideways, so the keyboard must reach them.
+  function syncTables() {
+    document.querySelectorAll(".table-responsive").forEach((box) => {
+      box.tabIndex = 0;
+      box.setAttribute("role", "region");
+      box.setAttribute("aria-label", `${(box.closest("section, .card")?.querySelector("h2") ?? document.querySelector("h1")).textContent}, table`);
+    });
+  }
+  syncClear();
+  syncTables();
+  document.addEventListener("htmx:pushedIntoHistory", syncClear);
+  document.addEventListener("htmx:historyRestore", () => { syncClear(); syncTables(); });
+  document.addEventListener("htmx:afterSettle", syncTables);
 
   // Activity form: offer only the outcomes that fit the chosen type.
   const source = document.getElementById("outcomes-by-type");

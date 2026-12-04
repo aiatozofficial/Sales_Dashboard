@@ -10,7 +10,7 @@
   <div class="actions">
     <a class="btn btn-outline-secondary" href="{% url 'panel:employee_edit' person.pk %}">Edit</a>
     <form method="post" action="{% url 'panel:account_reset' person.pk %}" data-confirm="Reset the password of {{ person }}? They will be signed out and need the new temporary password.">{% csrf_token %}<button class="btn btn-outline-secondary">Reset password</button></form>
-    <form method="post" action="{% url 'panel:account_status' person.pk %}" {% if person.is_active %}data-confirm="Deactivate {{ person }}? They will be signed out immediately. Their history is kept."{% endif %}>{% csrf_token %}<input type="hidden" name="active" value="{% if person.is_active %}0{% else %}1{% endif %}"><button class="btn {% if person.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}">{% if person.is_active %}Deactivate{% else %}Activate{% endif %}</button></form>
+    <form method="post" action="{% url 'panel:account_status' person.pk %}" {% if person.is_active %}data-confirm="Deactivate {{ person }}? They will be signed out immediately. Their history is kept."{% endif %}>{% csrf_token %}<input type="hidden" name="active" value="{% if person.is_active %}0{% else %}1{% endif %}"><button class="btn {% if person.is_active %}btn-outline-danger{% else %}btn-outline-primary{% endif %}">{% if person.is_active %}Deactivate{% else %}Activate{% endif %}</button></form>
   </div>
 </div>
 {% if not person.is_active and m.active_leads %}
@@ -27,8 +27,6 @@
 <div class="metrics">
   {% include "partials/metric.html" with label="Leads held" value=held.total %}
   {% include "partials/metric.html" with label="Active leads" value=m.active_leads %}
-  {% include "partials/metric.html" with label="New" value=held.by_status.NEW %}
-  {% include "partials/metric.html" with label="Interested" value=held.by_status.INTERESTED %}
   {% include "partials/metric.html" with label="Pending follow-ups" value=m.pending %}
   {% include "partials/metric.html" with label="Overdue follow-ups" value=m.overdue alert=True %}
 </div>

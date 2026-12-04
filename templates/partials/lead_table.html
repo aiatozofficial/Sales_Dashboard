@@ -10,4 +10,4 @@
     <td class="row-actions"><div><a class="btn btn-sm btn-outline-secondary {% if not user.is_admin %}wide-only{% endif %}" href="{{ lead_url }}">View</a>{% if not user.is_admin %}<a class="btn btn-sm btn-outline-primary" href="{{ lead_url }}#log">Log interaction</a>{% endif %}</div></td>
   </tr>{% endfor %}</tbody>
 </table>
-{% else %}<div class="empty"><i class="bi bi-person-lines-fill"></i>{{ empty|default:"No leads match these filters." }}</div>{% endif %}
+{% else %}{% if empty or not request.GET %}<div class="empty"><i class="bi bi-person-lines-fill" aria-hidden="true"></i>{{ empty|default:"No leads are assigned to you yet. They appear here as soon as an administrator assigns them." }}</div>{% else %}{% include "partials/no_match.html" with text="No leads match these filters." %}{% endif %}{% endif %}

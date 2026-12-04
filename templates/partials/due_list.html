@@ -7,4 +7,4 @@
   <div class="when">{{ f.due_at|date:"d M, g:i A" }}{% if group.grouper %}<div class="small late">{{ f.due_at|timesince }} late</div>{% endif %}</div>
   <div class="actions"><a class="btn btn-sm btn-primary" href="{% url 'workspace:lead_detail' f.lead_id %}#complete">Complete</a><a class="btn btn-sm btn-outline-secondary" href="{% url 'workspace:lead_detail' f.lead_id %}#follow-up">Reschedule</a></div>
 </div>
-{% endfor %}{% empty %}<div class="empty"><i class="bi bi-calendar-check"></i>No follow-ups due. You're up to date.</div>{% endfor %}
+{% endfor %}{% empty %}<div class="empty"><i class="bi bi-calendar-check" aria-hidden="true"></i>No follow-ups due. You're up to date.</div>{% endfor %}

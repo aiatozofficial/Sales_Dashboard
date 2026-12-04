@@ -1,6 +1,6 @@
 {% if rows %}<ul class="feed">
 {% for a in rows %}<li>
-  <span class="icon"><i class="bi bi-{% if a.activity_type == 'CALL' %}telephone{% elif a.activity_type == 'WHATSAPP' %}whatsapp{% elif a.activity_type == 'EMAIL' %}envelope{% elif a.activity_type == 'MEETING' %}people{% else %}chat-left-text{% endif %}"></i></span>
+  <span class="icon"><i class="bi bi-{% if a.activity_type == 'CALL' %}telephone{% elif a.activity_type == 'WHATSAPP' %}whatsapp{% elif a.activity_type == 'EMAIL' %}envelope{% elif a.activity_type == 'MEETING' %}people{% else %}chat-left-text{% endif %}" aria-hidden="true"></i></span>
   <div>
     <div>{% if user.is_admin %}<a class="fw-semibold" href="{% url 'panel:lead_detail' a.lead_id %}">{{ a.lead.customer_name }}</a>{% elif a.lead.assigned_to_id == user.pk %}<a class="fw-semibold" href="{% url 'workspace:lead_detail' a.lead_id %}">{{ a.lead.customer_name }}</a>{% else %}<span class="fw-semibold">{{ a.lead.customer_name }}</span>{% endif %}
       <span class="muted">{{ a.get_activity_type_display }}: {{ a.get_outcome_display }}</span>{% if a.new_status %} <span class="status status-{{ a.new_status|lower }}">{{ a.get_new_status_display }}</span>{% endif %}</div>
@@ -8,4 +8,4 @@
   </div>
   <span class="muted small nowrap">{{ a.interaction_at|date:"d M, g:i A" }}</span>
 </li>{% endfor %}
-</ul>{% else %}<div class="empty"><i class="bi bi-telephone"></i>No activity recorded yet.</div>{% endif %}
+</ul>{% else %}<div class="empty"><i class="bi bi-telephone" aria-hidden="true"></i>No activity recorded yet.</div>{% endif %}

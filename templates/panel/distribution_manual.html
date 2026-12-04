@@ -13,6 +13,6 @@
 </form>
 <div class="card" id="results">{% partialdef results inline %}
 {% if page.paginator.count %}{% include "partials/lead_bulk_table.html" with back="distribution" %}
-{% else %}<div class="empty"><i class="bi bi-check2-circle"></i>No unassigned leads match.</div>{% endif %}
+{% else %}{% if figures.waiting %}{% include "partials/no_match.html" with text="No unassigned leads match these filters." %}{% else %}<div class="empty"><i class="bi bi-check2-circle" aria-hidden="true"></i>Every open lead has an owner.<div><a class="btn btn-outline-secondary" href="{% url 'panel:leads' %}">View leads</a></div></div>{% endif %}{% endif %}
 {% endpartialdef %}</div>
 {% endblock %}

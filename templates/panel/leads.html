@@ -1,8 +1,8 @@
 {% extends "panel/base.html" %}
 {% block title %}Lead management{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Lead management</h1><div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload"></i> Import leads</a><a class="btn btn-primary" href="{% url 'panel:lead_create' %}"><i class="bi bi-plus-lg"></i> Add lead</a></div></div>
-{% if waiting %}<div class="notice"><i class="bi bi-inbox"></i><strong>{{ waiting }} lead{{ waiting|pluralize }} waiting for an owner</strong><a class="btn btn-sm btn-outline-primary end" href="{% url 'panel:distribution' %}">Distribute</a></div>{% endif %}
+<div class="page-head"><h1>Lead management</h1><div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload" aria-hidden="true"></i> Import leads</a><a class="btn btn-primary" href="{% url 'panel:lead_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add lead</a></div></div>
+{% if waiting %}<div class="notice"><i class="bi bi-inbox" aria-hidden="true"></i><strong>{{ waiting }} lead{{ waiting|pluralize }} waiting for an owner</strong><a class="btn btn-sm btn-outline-primary end" href="{% url 'panel:distribution' %}">Distribute</a></div>{% endif %}
 <form class="filters" hx-get="{{ request.path }}" hx-trigger="change, input delay:300ms from:find input[type=search], submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
   {% include "partials/filter.html" with field=form.q class="wide" %}
   {% include "partials/filter.html" with field=form.status %}
@@ -20,6 +20,7 @@
 <div class="card" id="results">{% partialdef results inline %}
 {% include "partials/lead_tabs.html" %}
 {% if page.paginator.count %}{% include "partials/lead_bulk_table.html" %}
-{% else %}<div class="empty"><i class="bi bi-person-lines-fill"></i>No leads match these filters.</div>{% endif %}
+{% elif request.GET %}{% include "partials/no_match.html" with text="No leads match these filters." %}
+{% else %}<div class="empty"><i class="bi bi-person-lines-fill" aria-hidden="true"></i>No leads yet. Choose Import leads to upload a file, or Add lead to enter one.</div>{% endif %}
 {% endpartialdef %}</div>
 {% endblock %}

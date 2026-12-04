@@ -34,9 +34,12 @@ Run `python manage.py test tests` against PostgreSQL before going live (the data
 
 ## Production
 
+Follow the [production checklist](docs/production-checklist.md). It includes PostgreSQL testing, which **has not been
+done yet**. In short:
+
 1. In `.env`: `DEBUG=off`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, `DATABASE_URL`, a fresh `SECRET_KEY`.
 2. `python manage.py migrate` and `python manage.py collectstatic --noinput`
-3. `.\.venv\Scripts\waitress-serve --listen=127.0.0.1:8000 config.wsgi:application`
+3. `.\.venv\Scripts\python -m waitress --listen=127.0.0.1:8000 config.wsgi:application`
 4. Put a reverse proxy with an HTTPS certificate (Caddy, nginx, IIS) in front. Set `BEHIND_PROXY=on` only if
    that proxy overwrites `X-Forwarded-Proto` and appends to `X-Forwarded-For`.
 5. Schedule `python manage.py backup_database --dir D:\backups` daily (Windows Task Scheduler). It uses `pg_dump`,

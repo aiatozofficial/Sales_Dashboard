@@ -4,19 +4,19 @@
   <div class="d-flex flex-wrap gap-2">{% include "partials/status.html" %}<span class="status status-{{ lead.priority|lower }}">{{ lead.get_priority_display }} priority</span></div>
   <div class="actions">
     {% if user.is_admin %}<a class="btn btn-outline-secondary" href="{% url 'panel:lead_edit' lead.pk %}">Edit details</a>{% endif %}
-    <a class="btn btn-outline-secondary" href="tel:{{ lead.phone }}"><i class="bi bi-telephone"></i> Call</a>
-    <a class="btn btn-primary" href="#log"><i class="bi bi-plus-lg"></i> Log interaction</a>
+    <a class="btn btn-outline-secondary" href="tel:{{ lead.phone }}"><i class="bi bi-telephone" aria-hidden="true"></i> Call</a>
+    <a class="btn btn-primary" href="#log"><i class="bi bi-plus-lg" aria-hidden="true"></i> Log interaction</a>
   </div>
 </div>
 
 {% if pending %}
 <div class="notice {% if pending.is_overdue %}late-notice{% endif %}">
-  <i class="bi bi-calendar-event"></i>
+  <i class="bi bi-calendar-event" aria-hidden="true"></i>
   <div><strong class="{% if pending.is_overdue %}late{% endif %}">{% if pending.is_overdue %}Follow-up overdue by {{ pending.due_at|timesince }}{% else %}Next follow-up{% endif %}</strong>: {{ pending.due_at|date:"l, d M Y, g:i A" }}{% if pending.remarks %}<div class="muted small">{{ pending.remarks|truncatechars:180 }}</div>{% endif %}</div>
   <div class="end d-flex gap-2"><a class="btn btn-sm btn-outline-primary" href="#complete">Complete</a><a class="btn btn-sm btn-outline-secondary" href="#follow-up">Reschedule</a></div>
 </div>
 {% elif lead.assigned_to_id and not lead.is_closed %}
-<div class="notice"><i class="bi bi-calendar-event"></i><span class="muted">No follow-up scheduled</span><a class="btn btn-sm btn-outline-secondary end" href="#follow-up">Schedule follow-up</a></div>
+<div class="notice"><i class="bi bi-calendar-event" aria-hidden="true"></i><span class="muted">No follow-up scheduled</span><a class="btn btn-sm btn-outline-secondary end" href="#follow-up">Schedule follow-up</a></div>
 {% endif %}
 
 <div class="row g-3">
@@ -31,7 +31,7 @@
       </div>
     </section>
     <section class="card">
-      <div class="card-head"><h2>Customer details</h2>{% if user.is_admin %}<a class="end small" href="{% url 'panel:lead_edit' lead.pk %}">Edit</a>{% endif %}</div>
+      <div class="card-head"><h2>Customer details</h2></div>
       <div class="card-body">
         <dl class="facts">
           <div><dt>Phone</dt><dd><a href="tel:{{ lead.phone }}">{{ lead.phone }}</a></dd></div>
@@ -57,13 +57,14 @@
     <div class="card-body">
       <ol class="timeline">
       {% for e in timeline %}
-        <li class="{{ e.kind }}" data-group="{% if e.kind == 'activity' %}conversations{% elif e.kind == 'follow_up' or e.kind == 'follow_up_closed' %}follow-ups{% else %}ownership{% endif %}"><span class="icon"><i class="bi bi-{{ e.icon }}"></i></span>
+        <li class="{{ e.kind }}" data-group="{% if e.kind == 'activity' %}conversations{% elif e.kind == 'follow_up' or e.kind == 'follow_up_closed' %}follow-ups{% else %}ownership{% endif %}"><span class="icon"><i class="bi bi-{{ e.icon }}" aria-hidden="true"></i></span>
           <div><div class="d-flex flex-wrap gap-1 column-gap-3"><strong>{{ e.title }}</strong><span class="muted small ms-auto">{{ e.at|date:"d M Y, g:i A" }}</span></div>
             {% if e.body %}<div class="prewrap {% if e.kind == 'activity' %}said{% endif %}">{{ e.body }}</div>{% endif %}
-            <div class="muted small">{% if e.actor %}By {{ e.actor }}{% endif %}{% if e.activity.new_status %}{% if e.actor %}. {% endif %}Status: {{ e.activity.get_previous_status_display }} <i class="bi bi-arrow-right" aria-label="to"></i> <strong>{{ e.activity.get_new_status_display }}</strong>{% endif %}</div>
+            <div class="muted small">{% if e.actor %}By {{ e.actor }}{% endif %}{% if e.activity.new_status %}{% if e.actor %}. {% endif %}Status: {{ e.activity.get_previous_status_display }} <i class="bi bi-arrow-right" aria-hidden="true"></i><span class="visually-hidden">to</span> <strong>{{ e.activity.get_new_status_display }}</strong>{% endif %}</div>
           </div></li>
       {% endfor %}
       </ol>
+      <p class="muted mb-0" data-timeline-empty hidden>Nothing of this kind has been recorded yet.</p>
     </div>
   </section></div>
 </div>
@@ -102,7 +103,7 @@
 {% endif %}
 
 {% if user.is_admin %}
-<div class="modal" tabindex="-1" id="assign-panel" aria-labelledby="assign-title"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{% url 'panel:lead_assign' %}">{% csrf_token %}
+<div class="modal fade" tabindex="-1" id="assign-panel" aria-labelledby="assign-title"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{% url 'panel:lead_assign' %}">{% csrf_token %}
   <div class="modal-header"><h2 class="modal-title" id="assign-title">{% if lead.assigned_to %}Reassign lead{% else %}Assign lead{% endif %}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
   <div class="modal-body">
     <input type="hidden" name="leads" value="{{ lead.pk }}"><input type="hidden" name="next" value="{{ lead.pk }}">

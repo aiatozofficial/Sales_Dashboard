@@ -23,7 +23,7 @@
     </fieldset>
     <fieldset><legend class="form-label">Among which employees? <button type="button" class="btn btn-sm btn-link py-0" data-check="all" data-target="#employee-list">All</button><button type="button" class="btn btn-sm btn-link py-0" data-check="none" data-target="#employee-list">None</button></legend>
       <div class="card" id="employee-list"><div class="list-group list-group-flush">{% for option in form.employees %}{% with person=option.data.value.instance %}<label class="list-group-item d-flex align-items-center gap-2 py-2">{{ option.tag }}<span>{{ person.full_name }} <span class="muted small">{{ person.profile.employee_id }}</span></span><span class="muted small ms-auto">{{ person.open_leads }} active lead{{ person.open_leads|pluralize }}</span></label>{% endwith %}{% empty %}<div class="empty">There are no active employees. <a href="{% url 'panel:employee_create' %}">Add one</a></div>{% endfor %}</div></div>
-      {% for error in form.employees.errors %}<div class="text-danger small mt-1">{{ error }}</div>{% endfor %}
+      {% include "partials/field_errors.html" with field=form.employees %}
       <p class="muted small mt-2 mb-0">Each lead goes to the selected employee with the fewest active leads. When workloads are equal, whoever has waited longest is next.</p>
     </fieldset>
   </div>

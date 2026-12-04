@@ -109,7 +109,7 @@ def performance(request):
 @super_admin_required
 def audit_log(request):
     entries = AuditLog.objects.select_related("actor")
-    query = request.GET.get("q", "").strip()
+    query = request.GET.get("q", "").replace("\x00", "").strip()
     if query:
         entries = entries.filter(description__icontains=query) | entries.filter(action__icontains=query) | entries.filter(actor__full_name__icontains=query)
     return render_results(request, "panel/audit_log.html", {"page": paginate(request, entries, 50), "q": query})

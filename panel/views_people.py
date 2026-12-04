@@ -21,7 +21,7 @@ from reports.periods import PeriodForm
 @admin_required
 def employees(request):
     people = User.objects.employees().select_related("profile")
-    query, status = request.GET.get("q", "").strip(), request.GET.get("status", "")
+    query, status = request.GET.get("q", "").replace("\x00", "").strip(), request.GET.get("status", "")
     if query:
         people = people.filter(
             Q(full_name__icontains=query) | Q(email__icontains=query) | Q(profile__employee_id__icontains=query) | Q(profile__phone__icontains=query)

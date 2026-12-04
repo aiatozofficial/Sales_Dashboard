@@ -3,7 +3,7 @@
 {% block title %}{{ definition.title }}{% endblock %}
 {% block crumb %}{{ definition.title }}{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Reports &amp; downloads</h1><div class="actions d-lg-none"><button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#picker"><i class="bi bi-list-ul"></i> Choose another report</button></div></div>
+<div class="page-head"><h1>Reports &amp; downloads</h1><div class="actions d-lg-none"><button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#picker"><i class="bi bi-list-ul" aria-hidden="true"></i> Choose another report</button></div></div>
 <div class="report-centre">
   <aside class="picker offcanvas-lg offcanvas-end" tabindex="-1" id="picker" aria-label="Reports">
     <div class="offcanvas-header d-lg-none"><h2 class="offcanvas-title">Choose a report</h2><button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#picker" aria-label="Close"></button></div><div class="offcanvas-body">
@@ -15,16 +15,16 @@
     <div class="mb-3"><div class="muted small">{{ category }}</div><h2 class="fs-6">{{ definition.title }}</h2><span class="muted">{{ definition.description }}</span></div>
     {% if form.fields %}<form class="filters" hx-get="{% url 'panel:report' definition.key %}" hx-trigger="change, submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
       {% for field in form %}{% if field.name == "start" or field.name == "end" %}{% include "partials/filter.html" with custom=True %}{% else %}{% include "partials/filter.html" %}{% endif %}{% endfor %}
-      <a class="btn btn-link px-1" href="{% url 'panel:report' definition.key %}">Reset</a>
+      {% include "partials/reset_filters.html" %}
     </form>{% endif %}
     <div class="card" id="results">{% partialdef results inline %}
     {% if report %}
     <div class="list-head"><div><strong>{{ total|intcomma }} row{{ total|pluralize }}</strong>{% if report.filter_summary %}<div class="muted small">{{ report.filter_summary }}</div>{% endif %}</div>
-      <div class="end d-flex flex-wrap gap-2">{% for key, label in formats.items %}<a class="btn btn-sm {% if forloop.first %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{% url 'panel:report_download' definition.key %}{% querystring format=key page=None %}"><i class="bi bi-download"></i> {{ label }}</a>{% endfor %}</div></div>
+      <div class="end d-flex flex-wrap gap-2">{% for key, label in formats.items %}<a class="btn btn-sm {% if forloop.first %}btn-primary{% else %}btn-outline-primary{% endif %}" href="{% url 'panel:report_download' definition.key %}{% querystring format=key page=None %}"><i class="bi bi-download" aria-hidden="true"></i> {{ label }}</a>{% endfor %}</div></div>
     {% if truncated %}<div class="due-group">Preview of the first {{ preview_rows }} rows. Downloads contain all {{ total|intcomma }}.{% if pdf_limit %} PDF is limited to {{ pdf_limit|intcomma }} rows, so use Excel or CSV or narrow the filters.{% endif %}</div>{% endif %}
     {% if preview %}<div class="table-responsive"><table class="table keep-first"><thead><tr>{% for c in report.columns %}<th>{{ c }}</th>{% endfor %}</tr></thead><tbody>{% for row in preview %}<tr>{% for value in row %}<td class="small nowrap">{{ value|truncatechars:60 }}</td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
-    {% else %}<div class="empty"><i class="bi bi-file-earmark"></i>No records match these filters.</div>{% endif %}
-    {% else %}<div class="empty"><i class="bi bi-exclamation-circle"></i>{% for field in form %}{% for error in field.errors %}<div>{{ field.label }}: {{ error }}</div>{% endfor %}{% endfor %}</div>{% endif %}
+    {% else %}{% include "partials/no_match.html" with text="No records match these filters." %}{% endif %}
+    {% else %}<div class="empty"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{% for field in form %}{% for error in field.errors %}<div>{{ field.label }}: {{ error }}</div>{% endfor %}{% endfor %}</div>{% endif %}
     {% endpartialdef %}</div>
   </section>
 </div>
