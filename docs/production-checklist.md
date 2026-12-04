@@ -128,7 +128,7 @@ Do not set `HTTPS_ONLY=off` in production.
 
 - [ ] No demo data: the production database was never filled with `seed_demo`, and no address ends in `@demo.example`.
 - [ ] The first Super Admin was created with `python manage.py createsuperuser`, with a unique password.
-- [ ] Administrators and employees were created in the application and have changed their temporary passwords.
+- [ ] Administrators and employees were created in the application and have chosen their own passwords.
 - [ ] The owner decided who may see and download customer data, and how long it is kept.
 - [ ] The owner approved the first import of real customers. Start with a small file and check it before the rest.
 

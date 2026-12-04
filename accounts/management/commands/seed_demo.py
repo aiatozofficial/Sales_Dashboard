@@ -43,9 +43,9 @@ class Command(BaseCommand):
         User.objects.create_user("admin@demo.example", password, full_name="Demo Admin", role=User.Role.ADMIN)
         team = []
         for number, name in enumerate(EMPLOYEES, start=1):
-            user = User.objects.create_user(f"{name.split()[0].lower()}@demo.example", password, full_name=name)
+            user = User.objects.create_user(f"{name.split()[0].lower()}@demo.example", password, full_name=name, username=name.lower().replace(" ", "."))
             EmployeeProfile.objects.create(
-                user=user, employee_id=f"EMP{number:03d}", phone=f"98200{number:05d}", designation="Sales Executive",
+                user=user, employee_id=f"EMP{number:03d}", phone=f"98200{number:05d}", department="Sales", designation="Sales Executive",
                 joining_date=(now - timedelta(days=rng.randint(90, 900))).date(),
             )
             team.append(user)

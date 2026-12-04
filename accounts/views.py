@@ -7,7 +7,7 @@ from django.urls import reverse_lazy
 
 from audit.services import client_ip, record
 
-from .forms import LoginForm, StyledPasswordChangeForm
+from .forms import LoginForm, StyledPasswordChangeForm, StyledSetPasswordForm
 
 
 def home(request):
@@ -68,4 +68,23 @@ class PasswordChangeView(auth_views.PasswordChangeView):
         response = super().form_valid(form)
         record(form.user, "account.password_changed", form.user, "Changed their password", request=self.request)
         messages.success(self.request, "Your password has been changed.")
+        return response
+
+
+class PasswordSetupView(auth_views.PasswordResetConfirmView):
+    """Opened with the one-time link of accounts.services.setup_link."""
+
+    template_name = "accounts/password_setup.html"
+    form_class = StyledSetPasswordForm
+    success_url = reverse_lazy("login")
+
+    def get_user(self, uidb64):
+        user = super().get_user(uidb64)
+        return user if user and user.is_active else None
+
+    def form_valid(self, form):
+        form.user.must_change_password = False
+        response = super().form_valid(form)
+        record(form.user, "account.password_set", form.user, "Set their password with a setup link", request=self.request)
+        messages.success(self.request, "Your password is saved. You can sign in now.")
         return response

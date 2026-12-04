@@ -34,7 +34,8 @@ class User(AbstractUser):
         ADMIN = "ADMIN", "Admin"
         EMPLOYEE = "EMPLOYEE", "Employee"
 
-    username = None
+    # Employees sign in with their email address, username or employee ID; administrators may leave it empty.
+    username = models.CharField(max_length=50, unique=True, null=True, blank=True)
     first_name = None
     last_name = None
     full_name = models.CharField("name", max_length=150)
@@ -48,10 +49,14 @@ class User(AbstractUser):
 
     class Meta:
         ordering = ["full_name"]
-        constraints = [models.UniqueConstraint(Lower("email"), name="user_email_ci_unique")]
+        constraints = [
+            models.UniqueConstraint(Lower("email"), name="user_email_ci_unique"),
+            models.UniqueConstraint(Lower("username"), name="user_username_ci_unique"),
+        ]
 
     def save(self, *args, **kwargs):
         self.email = self.email.strip().lower()
+        self.username = (self.username or "").strip().lower() or None
         super().save(*args, **kwargs)
 
     def __str__(self):
@@ -75,6 +80,13 @@ class User(AbstractUser):
         return profile.employee_id if profile else ""
 
     @property
+    def state(self):
+        """active, inactive, or invited while the password has not been set."""
+        if not self.is_active:
+            return "inactive"
+        return "active" if self.has_usable_password() else "invited"
+
+    @property
     def is_employee(self):
         return self.role == self.Role.EMPLOYEE
 
@@ -93,6 +105,7 @@ class EmployeeProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.PROTECT, related_name="profile")
     employee_id = models.CharField("employee ID", max_length=20, unique=True)
     phone = models.CharField(max_length=20, blank=True)
+    department = models.CharField(max_length=100, blank=True)
     designation = models.CharField(max_length=100, blank=True)
     joining_date = models.DateField(null=True, blank=True)
     # Position in the automatic distribution rotation: the sequence number of the last lead this

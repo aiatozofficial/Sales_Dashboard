@@ -162,22 +162,6 @@ class AccountTests(AppTestCase):
         self.assertEqual(self.login("ann@x.test").status_code, 200)
         self.assertContains(admin.get(reverse("panel:employee_detail", args=[self.ann.pk])), lead.customer_name)
 
-    def test_create_employee_then_forced_password_change(self):
-        self.client.force_login(self.admin)
-        response = self.client.post(reverse("panel:employee_create"), {
-            "employee_id": "emp900", "full_name": "Cara New", "email": "Cara@x.test", "role": "SUPER_ADMIN", "is_superuser": "1",
-        })
-        password = response.context["password"]
-        user = User.objects.get(email="cara@x.test")
-        self.assertEqual((user.role, user.is_superuser, user.profile.employee_id), ("EMPLOYEE", False, "EMP900"))
-        self.client.logout()
-        self.login("EMP900", password)
-        self.assertRedirects(self.client.get(reverse("workspace:dashboard")), reverse("password_change"))
-        new = "a-Better-one-77"
-        self.client.post(reverse("password_change"), {"old_password": password, "new_password1": new, "new_password2": new})
-        self.assertEqual(self.client.get(reverse("workspace:dashboard")).status_code, 200)
-        self.assertNotIn(password, "".join(AuditLog.objects.values_list("description", flat=True)))
-
     def test_audit_entries_are_permanent(self):
         self.login("ann@x.test")
         entry = AuditLog.objects.get(action="auth.login")

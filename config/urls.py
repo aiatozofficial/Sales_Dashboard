@@ -7,6 +7,7 @@ urlpatterns = [
     path("login/", accounts.LoginView.as_view(), name="login"),
     path("logout/", accounts.LogoutView.as_view(), name="logout"),
     path("password/", accounts.PasswordChangeView.as_view(), name="password_change"),
+    path("welcome/<uidb64>/<token>/", accounts.PasswordSetupView.as_view(), name="password_setup"),
     path("reminders/", accounts.reminders, name="reminders"),
     path("manage/", include("panel.urls")),
     path("my/", include("workspace.urls")),

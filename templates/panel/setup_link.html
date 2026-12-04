@@ -1,0 +1,14 @@
+{% extends "panel/base.html" %}
+{% block title %}Password setup link{% endblock %}
+{% block crumb %}Password setup link{% endblock %}
+{% block content %}
+<div class="page-head"><h1>{% if created %}Account created for {{ account }}{% else %}New password link for {{ account }}{% endif %}</h1></div>
+<div class="card form-card"><div class="card-body">
+  <label class="form-label" for="link">Password setup link</label>
+  <div class="copy"><input class="form-control" id="link" value="{{ link }}" readonly><button type="button" class="btn btn-primary" data-copy="link"><i class="bi bi-copy" aria-hidden="true"></i> <span>Copy link</span></button></div>
+  <p class="muted small mt-2 mb-4">Send it only to {{ account }}. It works once, within 3 days.{% if not account.is_active %} <strong>This account is inactive: activate it first.</strong>{% endif %}</p>
+  <dl class="facts mb-4">{% if account.staff_id %}<div><dt>Employee ID</dt><dd>{{ account.staff_id }}</dd></div>{% endif %}{% if account.username %}<div><dt>Username</dt><dd>{{ account.username }}</dd></div>{% endif %}<div><dt>Email</dt><dd>{{ account.email }}</dd></div></dl>
+  <a class="btn btn-outline-secondary" href="{% if account.is_employee %}{% url 'panel:employee_detail' account.pk %}{% else %}{% url 'panel:administrators' %}{% endif %}">Done</a>
+  {% if created and account.is_employee %}<a class="btn btn-link" href="{% url 'panel:employee_create' %}">Add another employee</a>{% endif %}
+</div></div>
+{% endblock %}

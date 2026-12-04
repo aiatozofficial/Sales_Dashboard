@@ -111,18 +111,18 @@ def report(key, category, title, description, filters=()):
 # --- Leads ----------------------------------------------------------------
 
 LEAD_COLUMNS = ["Lead ID", "Customer name", "Phone", "Email", "Company", "Source", "City", "Product or service",
-                "Priority", "Status", "Assigned to", "Created", "Next follow-up", "Remarks"]
+                "Priority", "Status", "Assigned to", "Employee ID", "Created", "Next follow-up", "Remarks"]
 
 
 def lead_row(lead):
     return [lead.code, lead.customer_name, lead.phone, lead.email, lead.company_name, lead.source, lead.city,
             lead.product, lead.get_priority_display(), lead.get_status_display(),
-            lead.assigned_to.full_name if lead.assigned_to else "", lead.created_at, lead.next_follow_up_at, lead.remarks]
+            lead.assigned_to.full_name if lead.assigned_to else "", lead.assigned_to.staff_id if lead.assigned_to else "", lead.created_at, lead.next_follow_up_at, lead.remarks]
 
 
 def lead_export(leads, title="Leads", filter_summary=""):
     """Any lead queryset as a report. Also used by the export buttons on the lead lists."""
-    return Report(title, LEAD_COLUMNS, leads.select_related("assigned_to").with_next_follow_up(), lead_row, filter_summary)
+    return Report(title, LEAD_COLUMNS, leads.select_related("assigned_to__profile").with_next_follow_up(), lead_row, filter_summary)
 
 
 def _leads(filters):
@@ -140,7 +140,7 @@ def _leads(filters):
 def _lead_report(key, title, description, filters, narrow=lambda leads: leads):
     @report(key, "Leads", title, description, filters)
     def build(chosen):
-        return LEAD_COLUMNS, narrow(_leads(chosen)).select_related("assigned_to").with_next_follow_up(), lead_row
+        return LEAD_COLUMNS, narrow(_leads(chosen)).select_related("assigned_to__profile").with_next_follow_up(), lead_row
 
 
 _ALL = ("period", "employee", "status", "source")
@@ -244,19 +244,19 @@ def _activities(filters, narrow=lambda q: q):
         items = items.filter(activity_type=filters.activity_type)
     if filters.outcome:
         items = items.filter(outcome=filters.outcome)
-    items = narrow(items).select_related("lead", "performed_by")
-    columns = ["Interaction time", "Recorded", "Employee", "Lead ID", "Customer name", "Phone", "Type", "Outcome",
+    items = narrow(items).select_related("lead", "performed_by__profile")
+    columns = ["Interaction time", "Recorded", "Employee", "Employee ID", "Lead ID", "Customer name", "Phone", "Type", "Outcome",
                "Previous status", "New status", "Next follow-up", "Remarks"]
 
     def to_row(a):
-        return [a.interaction_at, a.recorded_at, a.performed_by.full_name, a.lead.code, a.lead.customer_name, a.lead.phone,
+        return [a.interaction_at, a.recorded_at, a.performed_by.full_name, a.performed_by.staff_id, a.lead.code, a.lead.customer_name, a.lead.phone,
                 a.get_activity_type_display(), a.get_outcome_display(), a.get_previous_status_display(),
                 a.get_new_status_display(), a.next_follow_up_at, a.remarks]
 
     if filters.scope:
         # Own history may include leads that were since given to someone else: leave contact details out.
         def without_phone(row):
-            return row[:5] + row[6:]
+            return row[:6] + row[7:]
 
         return without_phone(columns), items, lambda a: without_phone(to_row(a))
     return columns, items, to_row
@@ -285,9 +285,9 @@ def _follow_ups(filters, bucket=None):
     if filters.scope:
         items = items.filter(lead__assigned_to=filters.scope)
     return (
-        ["Due", "Employee", "Lead ID", "Customer name", "Phone", "Lead status", "Follow-up status", "Closed", "Remarks", "Closing remarks"],
-        items.select_related("lead", "employee").order_by("due_at"),
-        lambda f: [f.due_at, f.employee.full_name, f.lead.code, f.lead.customer_name, f.lead.phone, f.lead.get_status_display(),
+        ["Due", "Employee", "Employee ID", "Lead ID", "Customer name", "Phone", "Lead status", "Follow-up status", "Closed", "Remarks", "Closing remarks"],
+        items.select_related("lead", "employee__profile").order_by("due_at"),
+        lambda f: [f.due_at, f.employee.full_name, f.employee.staff_id, f.lead.code, f.lead.customer_name, f.lead.phone, f.lead.get_status_display(),
                    "Overdue" if f.is_overdue else f.get_status_display(), f.closed_at, f.remarks, f.closing_remarks],
     )
 
@@ -329,9 +329,9 @@ def _people(filters):
 def _employees(filters):
     users = _people(filters).annotate(last_activity=Max("activities__interaction_at"))
     return (
-        ["Employee ID", "Name", "Email", "Phone", "Designation", "Joining date", "Status", "Last sign-in", "Last activity"], users,
-        lambda u: [u.profile.employee_id, u.full_name, u.email, u.profile.phone, u.profile.designation, u.profile.joining_date,
-                   "Active" if u.is_active else "Inactive", u.last_login, u.last_activity],
+        ["Employee ID", "Name", "Username", "Email", "Phone", "Department", "Designation", "Joining date", "Status", "Last sign-in", "Last activity"], users,
+        lambda u: [u.profile.employee_id, u.full_name, u.username, u.email, u.profile.phone, u.profile.department, u.profile.designation, u.profile.joining_date,
+                   {"active": "Active", "invited": "Password not set", "inactive": "Inactive"}[u.state], u.last_login, u.last_activity],
     )
 
 

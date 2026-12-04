@@ -5,6 +5,7 @@
   {% else %}
     <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}{% if not field.field.required %} <span class="muted fw-normal">(optional)</span>{% endif %}</label>
     {{ field }}
+    {% if field.field.suggestions %}<datalist id="{{ field.auto_id }}_list">{% for value in field.field.suggestions %}<option value="{{ value }}">{% endfor %}</datalist>{% endif %}
   {% endif %}
   {% if field.help_text %}<div class="form-text" id="{{ field.auto_id }}_helptext">{{ field.help_text|safe }}</div>{% endif %}
   {% include "partials/field_errors.html" %}

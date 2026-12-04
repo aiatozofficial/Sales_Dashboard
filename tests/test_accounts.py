@@ -1,0 +1,230 @@
+"""Creating and managing accounts: employee IDs, usernames, setup links, privileges and the audit trail."""
+from datetime import date, timedelta
+from importlib import import_module
+from unittest import mock
+
+from django.apps import apps
+from django.conf import settings
+from django.core.cache import cache
+from django.db import IntegrityError, transaction
+from django.test import override_settings
+from django.urls import reverse
+
+from accounts import services
+from accounts.models import EmployeeProfile, User
+from audit.models import AuditLog
+
+from .base import AppTestCase
+
+NEW = "a-Better-one-77"
+
+
+class AccountCase(AppTestCase):
+    def setUp(self):
+        cache.clear()
+        self.client.force_login(self.admin)
+        self.visitor = self.client_class()
+
+    def create(self, client=None, **values):
+        data = {"full_name": "Cara New", "email": "cara@x.test", "is_active": "1", **values}
+        return (client or self.client).post(reverse("panel:employee_create"), data)
+
+    def set_password(self, link, password=NEW, client=None):
+        """Open the link like its owner would. Returns the last response."""
+        client = client or self.visitor
+        page = client.get(link, follow=True)
+        if not page.context["validlink"]:
+            return page
+        return client.post(page.request["PATH_INFO"], {"new_password1": password, "new_password2": password})
+
+    def login(self, username, password=NEW, client=None):
+        response = (client or self.client_class()).post(reverse("login"), {"username": username, "password": password})
+        return response.status_code == 302
+
+
+class EmployeeFormTests(AccountCase):
+    def test_everything_is_filled_in_by_default(self):
+        response = self.create()
+        user = User.objects.get(email="cara@x.test")
+        self.assertEqual((user.staff_id, user.username, user.role, user.state), ("EMP001", "cara.new", "EMPLOYEE", "invited"))
+        self.assertContains(response, "EMP001")
+        self.create(email="second@x.test")
+        second = User.objects.get(email="second@x.test")
+        self.assertEqual((second.staff_id, second.username), ("EMP002", "cara.new2"))
+
+    def test_all_details_and_a_custom_id(self):
+        self.create(employee_id="ny-07", username="Cara.N", phone="98765", department="Sales", designation="Lead", joining_date="2026-02-03", is_active="0")
+        user = User.objects.get(email="cara@x.test")
+        profile = user.profile
+        self.assertEqual((profile.employee_id, user.username, profile.phone, profile.department, profile.designation, profile.joining_date, user.is_active),
+                         ("NY-07", "cara.n", "98765", "Sales", "Lead", date(2026, 2, 3), False))
+        self.assertEqual(services.next_employee_id(), "EMP001")  # other numbering does not disturb the automatic one
+        page = self.client.get(reverse("panel:employees"), {"q": "sales"})
+        self.assertEqual([p.email for p in page.context["page"]], ["cara@x.test"])
+        self.assertContains(self.client.get(reverse("panel:employee_create")), '<option value="Sales">')
+
+    def test_ids_usernames_and_emails_belong_to_one_person(self):
+        self.create(employee_id="EMP005", username="cara")
+        for field, value in (("employee_id", "emp005"), ("employee_id", "CARA"), ("username", "Emp005"), ("username", "CARA"), ("email", "CARA@x.test")):
+            response = self.create(**{"email": "other@x.test", field: value})
+            self.assertIn(field, response.context["form"].errors, (field, value))
+        for field, value in (("username", "ann@x.test"), ("username", "a"), ("employee_id", "<b>"), ("employee_id", "E" * 21)):
+            self.assertIn(field, self.create(**{"email": "other@x.test", field: value}).context["form"].errors, (field, value))
+        self.assertFalse(User.objects.filter(email="other@x.test").exists())
+
+    def test_the_database_refuses_duplicates_too(self):
+        for change in (lambda: EmployeeProfile.objects.filter(user=self.bob).update(employee_id="e-ann"),
+                       lambda: User.objects.filter(pk=self.bob.pk).update(username="SAME")):
+            User.objects.filter(pk=self.ann.pk).update(username="same")
+            with self.assertRaises(IntegrityError), transaction.atomic():
+                change()
+
+    def test_two_administrators_at_the_same_moment(self):
+        EmployeeProfile.objects.filter(user=self.ann).update(employee_id="EMP001")
+        real = services.next_employee_id
+        with mock.patch("accounts.services.next_employee_id", side_effect=["EMP001", "EMP001", real()]):  # others were faster, twice
+            self.create()
+        self.assertEqual(User.objects.get(email="cara@x.test").staff_id, "EMP002")
+        self.assertEqual(AuditLog.objects.filter(action="account.created").count(), 1)
+
+    def test_editing_keeps_old_and_new_values_in_the_audit_log(self):
+        url = reverse("panel:employee_edit", args=[self.ann.pk])
+        User.objects.filter(pk=self.ann.pk).update(username="ann")
+        data = {"employee_id": "E-ANN", "username": "ann", "full_name": "Ann Lee", "email": "ann@x.test", "department": "Service", "is_active": "0"}
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.ann.refresh_from_db()
+        self.assertEqual((self.ann.full_name, self.ann.profile.department, self.ann.is_active), ("Ann Lee", "Service", False))
+        self.assertEqual(AuditLog.objects.get(action="account.updated").metadata["changes"], {"full_name": ["Ann", "Ann Lee"], "department": ["", "Service"]})
+        self.assertEqual(AuditLog.objects.filter(action="account.deactivated", actor=self.admin, object_id=str(self.ann.pk)).count(), 1)
+        self.client.post(url, data)
+        self.assertEqual(AuditLog.objects.filter(action__startswith="account.").count(), 2)  # nothing changed, nothing logged
+
+    def test_the_employee_id_is_shown_and_reported(self):
+        for name in ("panel:employees", "panel:performance"):
+            self.assertContains(self.client.get(reverse(name), {"view": "employees"}), "E-ANN")
+        self.assertContains(self.client.get(reverse("panel:employee_detail", args=[self.ann.pk])), "E-ANN")
+        for key in ("employees", "leads-assigned", "activity", "followups-all", "performance"):
+            self.assertIn("Employee ID", self.client.get(reverse("panel:report_download", args=[key]), {"format": "csv", "period": "all"}).getvalue().decode("utf-8-sig").splitlines()[0], key)
+
+
+class SetupLinkTests(AccountCase):
+    def test_from_invitation_to_first_sign_in(self):
+        link = self.create().context["link"]
+        user = User.objects.get(email="cara@x.test")
+        self.assertFalse(user.has_usable_password())
+        for password in ("", "!", user.password):
+            self.assertFalse(self.login("cara@x.test", password))
+        self.assertContains(self.set_password(link, "cara.new"), "too short")
+        self.assertRedirects(self.set_password(link), reverse("login"))
+        user.refresh_from_db()
+        self.assertEqual(user.state, "active")
+        for name in ("cara@x.test", "Cara.New", "emp001"):
+            self.assertTrue(self.login(name), name)
+        self.assertEqual(AuditLog.objects.get(action="account.password_set").actor, user)
+
+    def test_a_link_works_once(self):
+        link = self.create().context["link"]
+        self.set_password(link)
+        self.assertContains(self.set_password(link, "another-Good-1", self.client_class()), "no longer works")
+        self.assertTrue(self.login("cara@x.test"))
+
+    def test_a_link_expires_and_can_not_be_changed_to_another_account(self):
+        link = self.create().context["link"]
+        with override_settings(PASSWORD_RESET_TIMEOUT=-1):
+            self.assertContains(self.visitor.get(link), "no longer works")
+        head, _, token = link.rstrip("/").rpartition("/")
+        other = services.setup_link(self.owner, mock.Mock(build_absolute_uri=lambda path: path)).rstrip("/").rpartition("/")[0]
+        self.assertContains(self.visitor.get(f"{other}/{token}/"), "no longer works")
+        self.assertContains(self.visitor.get(f"{head}/{token[:-1]}{'0' if token[-1] != '0' else '1'}/"), "no longer works")
+
+    def test_a_reset_ends_the_password_the_sessions_and_older_links(self):
+        employee = self.client_class()
+        self.assertTrue(self.login("ann@x.test", "pw", employee))
+        first = self.client.post(reverse("panel:account_reset", args=[self.ann.pk])).context["link"]
+        self.assertEqual(employee.get(reverse("workspace:dashboard")).status_code, 302)
+        self.assertFalse(self.login("ann@x.test", "pw"))
+        second = self.client.post(reverse("panel:account_reset", args=[self.ann.pk])).context["link"]
+        self.assertContains(self.visitor.get(first), "no longer works")
+        self.assertRedirects(self.set_password(second), reverse("login"))
+        self.assertTrue(self.login("e-ann"))
+        self.assertEqual(AuditLog.objects.filter(action="account.password_reset", actor=self.admin).count(), 2)
+
+    def test_not_for_inactive_accounts(self):
+        link = self.create(is_active="0").context["link"]
+        self.assertContains(self.visitor.get(link), "no longer works")
+        user = User.objects.get(email="cara@x.test")
+        self.client.post(reverse("panel:account_status", args=[user.pk]), {"active": "1"})
+        self.assertRedirects(self.set_password(link), reverse("login"))
+
+    def test_links_and_passwords_are_not_stored(self):
+        link = self.create().context["link"]
+        self.set_password(link)
+        log = "".join(f"{e.description}{e.metadata}" for e in AuditLog.objects.all())
+        self.assertNotIn(link.rstrip("/").rpartition("/")[2], log)
+        self.assertNotIn(NEW, log)
+        self.assertTrue(User.objects.get(email="cara@x.test").password.split("$")[0])
+        self.assertNotIn(NEW, User.objects.get(email="cara@x.test").password)
+        self.assertIn("no-store", self.client.post(reverse("panel:account_reset", args=[self.bob.pk]))["Cache-Control"])
+
+    def test_passwords_are_hashed_with_djangos_default(self):
+        from django.conf import global_settings
+        self.assertEqual(global_settings.PASSWORD_HASHERS[0], "django.contrib.auth.hashers.PBKDF2PasswordHasher")
+        self.assertFalse(hasattr(import_module("config.settings"), "PASSWORD_HASHERS"))
+
+
+class PrivilegeTests(AccountCase):
+    def test_an_admin_manages_employees_only(self):
+        second = User.objects.create_user("second@x.test", "pw", full_name="Sam Second", role="ADMIN")
+        for target in (self.owner, second, self.admin):
+            for name, data in (("account_status", {"active": "0"}), ("account_reset", {})):
+                self.assertEqual(self.client.post(reverse(f"panel:{name}", args=[target.pk]), data).status_code, 403)
+            for name in ("employee_detail", "employee_edit"):
+                self.assertEqual(self.client.get(reverse(f"panel:{name}", args=[target.pk])).status_code, 404)
+            self.assertEqual(self.client.post(reverse("panel:administrator_edit", args=[target.pk]), {"role": "SUPER_ADMIN"}).status_code, 403)
+        for name in ("administrators", "administrator_create"):
+            self.assertEqual(self.client.get(reverse(f"panel:{name}")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("panel:administrator_create"), {"full_name": "X", "email": "x@x.test", "role": "SUPER_ADMIN"}).status_code, 403)
+        self.assertTrue(all(u.is_active and u.check_password("pw") for u in User.objects.admins()))
+
+    def test_extra_form_values_give_no_privileges(self):
+        extra = {"role": "SUPER_ADMIN", "is_superuser": "1", "is_staff": "1", "password": "x"}
+        self.create(**extra)
+        user = User.objects.get(email="cara@x.test")
+        self.client.post(reverse("panel:employee_edit", args=[user.pk]), {"employee_id": "EMP001", "username": "cara", "full_name": "C", "email": "cara@x.test", "is_active": "1", **extra})
+        user.refresh_from_db()
+        self.assertEqual((user.full_name, user.role, user.is_superuser, user.is_staff, user.has_usable_password()), ("C", "EMPLOYEE", False, False, False))
+
+    def test_employees_manage_nobody(self):
+        self.client.force_login(self.ann)
+        for name, args in (("employees", []), ("employee_create", []), ("employee_edit", [self.ann.pk]), ("employee_detail", [self.ann.pk]), ("administrators", []), ("audit_log", []), ("settings", [])):
+            self.assertEqual(self.client.get(reverse(f"panel:{name}", args=args)).status_code, 403, name)
+        self.assertEqual(self.create().status_code, 403)
+        for name in ("account_reset", "account_status", "employee_release"):
+            self.assertEqual(self.client.post(reverse(f"panel:{name}", args=[self.bob.pk])).status_code, 403)
+
+    def test_the_super_admin_manages_administrators(self):
+        self.client.force_login(self.owner)
+        response = self.client.post(reverse("panel:administrator_create"), {"full_name": "Nina", "email": "nina@x.test", "role": "ADMIN"})
+        nina = User.objects.get(email="nina@x.test")
+        self.assertEqual((nina.role, nina.is_superuser, nina.state, nina.username), ("ADMIN", False, "invited", None))
+        self.assertRedirects(self.set_password(response.context["link"]), reverse("login"))
+        self.client.post(reverse("panel:administrator_edit", args=[nina.pk]), {"full_name": "Nina", "email": "nina@x.test", "role": "SUPER_ADMIN"})
+        self.assertEqual(AuditLog.objects.get(action="account.updated").metadata["changes"], {"role": ["ADMIN", "SUPER_ADMIN"]})
+        self.client.post(reverse("panel:account_status", args=[nina.pk]), {"active": "0"})
+        self.assertFalse(self.login("nina@x.test"))
+        self.assertEqual(self.client.post(reverse("panel:account_status", args=[self.owner.pk]), {"active": "0"}).status_code, 403)
+        self.assertEqual(set(AuditLog.objects.filter(actor=self.owner).values_list("action", flat=True)), {"account.created", "account.updated", "account.deactivated"})
+
+
+class UsernameMigrationTests(AppTestCase):
+    def test_existing_employees_get_a_username(self):
+        migration = import_module("accounts.migrations.0002_username_and_department")
+        for number, (name, email) in enumerate([("Ann", "ann2@x.test"), ("José Núñez", "j@x.test"), ("अनन्या", "ananya.d@x.test"), ("Bo", "bo@x.test")]):
+            EmployeeProfile.objects.create(user=User.objects.create_user(email, "pw", full_name=name), employee_id=f"M{number}")
+        kept = User.objects.create_user("kept@x.test", "pw", full_name="Kept", username="kept.name")
+        migration.give_usernames(apps, None)
+        names = dict(User.objects.values_list("email", "username"))
+        self.assertEqual({k: v for k, v in names.items() if v}, {
+            "ann@x.test": "ann", "bob@x.test": "bob", "ann2@x.test": "ann2", "j@x.test": "jose.nunez",
+            "ananya.d@x.test": "user.ananyad", "bo@x.test": "user.bo", "kept@x.test": "kept.name"})
+        self.assertTrue(User.objects.get(pk=kept.pk).check_password("pw"))

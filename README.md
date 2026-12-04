@@ -19,7 +19,7 @@ Open http://127.0.0.1:8000.
 
 **Start for real**: use an empty database (delete `db.sqlite3`, or point `DATABASE_URL` at a new PostgreSQL
 database), run `migrate`, then `python manage.py createsuperuser`. That account is the Super Admin. Create
-everyone else from the application; each new account gets a temporary password that is shown once.
+everyone else from the application; each new account gets a one-time link with which its owner chooses a password.
 
 ## PostgreSQL
 

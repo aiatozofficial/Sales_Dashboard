@@ -9,7 +9,7 @@ from django.views.decorators.http import require_POST
 from accounts.forms import AdminAccountForm, EmployeeForm
 from accounts.models import User
 from accounts.permissions import admin_required, super_admin_required
-from accounts.services import create_account, reset_password, set_active, update_account
+from accounts.services import create_account, end_password, set_active, setup_link, update_account
 from activities.models import LeadActivity
 from config.web import paginate, render_results
 from leads.models import CLOSED_STATUSES, Lead
@@ -24,7 +24,8 @@ def employees(request):
     query, status = request.GET.get("q", "").replace("\x00", "").strip(), request.GET.get("status", "")
     if query:
         people = people.filter(
-            Q(full_name__icontains=query) | Q(email__icontains=query) | Q(profile__employee_id__icontains=query) | Q(profile__phone__icontains=query)
+            Q(full_name__icontains=query) | Q(email__icontains=query) | Q(username__icontains=query) | Q(profile__employee_id__icontains=query)
+            | Q(profile__phone__icontains=query) | Q(profile__department__icontains=query)
         )
     if status in ("active", "inactive"):
         people = people.filter(is_active=status == "active")
@@ -34,9 +35,9 @@ def employees(request):
     return render_results(request, "panel/employees.html", {"page": paginate(request, people), "q": query, "status": status})
 
 
-def _credentials(request, user, password):
-    """Show a temporary password once. It is never stored in readable form."""
-    return render(request, "panel/credentials.html", {"account": user, "password": password})
+def _setup_page(request, user, created=False):
+    """Show the link with which the owner of the account chooses a password. Only its signature is checked later, it is not stored."""
+    return render(request, "panel/setup_link.html", {"account": user, "link": setup_link(user, request), "created": created})
 
 
 @admin_required
@@ -44,10 +45,10 @@ def _credentials(request, user, password):
 def employee_create(request):
     form = EmployeeForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        return _credentials(request, *create_account(form, role=User.Role.EMPLOYEE, actor=request.user, request=request))
+        return _setup_page(request, create_account(form, role=User.Role.EMPLOYEE, actor=request.user, request=request), created=True)
     return render(request, "panel/form.html", {
         "form": form, "title": "Add employee", "back": "panel:employees", "submit": "Create account",
-        "note": "A temporary password is shown once the account is created. The employee chooses their own at first sign-in.",
+        "note": "You then get a link to send to the employee. They use it to choose their own password.",
     })
 
 
@@ -103,7 +104,7 @@ def administrators(request):
 def administrator_create(request):
     form = AdminAccountForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
-        return _credentials(request, *create_account(form, role=form.cleaned_data["role"], actor=request.user, request=request))
+        return _setup_page(request, create_account(form, role=form.cleaned_data["role"], actor=request.user, request=request), created=True)
     return render(request, "panel/form.html", {"form": form, "title": "Add administrator", "back": "panel:administrators", "submit": "Create account"})
 
 
@@ -147,4 +148,5 @@ def account_status(request, pk):
 @never_cache
 def account_reset(request, pk):
     user = _manageable_account(request, pk)
-    return _credentials(request, user, reset_password(user, actor=request.user, request=request))
+    end_password(user, actor=request.user, request=request)
+    return _setup_page(request, user)

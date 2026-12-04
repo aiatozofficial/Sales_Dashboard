@@ -178,6 +178,19 @@
   });
 
   // Report centre: find a report by name, and keep the chosen filters when changing to another report.
+  // Copy the text of a field, such as a password setup link
+  document.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-copy]");
+    if (!button) return;
+    const field = document.getElementById(button.dataset.copy), label = button.querySelector("span");
+    field.select();
+    let copied = true;
+    try { await navigator.clipboard.writeText(field.value); } catch { copied = document.execCommand("copy"); } // the clipboard needs HTTPS
+    label.textContent = copied ? "Copied" : "Press Ctrl+C";
+    document.getElementById("announce").textContent = label.textContent;
+    setTimeout(() => { label.textContent = "Copy link"; }, 2500);
+  });
+
   document.getElementById("find-report")?.addEventListener("input", (event) => {
     const text = event.target.value.trim().toLowerCase();
     document.querySelectorAll(".picker details").forEach((group) => {

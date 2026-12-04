@@ -1,0 +1,2 @@
+{# Needs person. #}
+<span class="status status-{{ person.state }}">{% if person.state == "active" %}Active{% elif person.state == "invited" %}Password not set{% else %}Inactive{% endif %}</span>

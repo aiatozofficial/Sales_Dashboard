@@ -471,6 +471,9 @@ progress::-moz-progress-bar { background: var(--stage-progress); border-radius: 
 .picker a.active { background: var(--brand-soft); color: var(--brand-strong); font-weight: 600; }
 
 /* Lead and employee pages */
+.copy { display: flex; gap: var(--space-2); }
+.copy .form-control { min-width: 0; text-overflow: ellipsis; background: var(--surface-2); }
+.copy .btn { flex: none; min-width: 124px; }
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: var(--space-4); margin: 0; }
 .facts dt { font-weight: 400; font-size: var(--text-sm); color: var(--ink-2); }
 .facts dd { margin: 0; overflow-wrap: anywhere; }
