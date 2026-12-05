@@ -760,7 +760,7 @@ button.bell { border: 0; background: none; padding: 0; }
 @media (min-width: 992px) { .metrics.five { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .productivity td a.person-cell { display: inline-flex; white-space: nowrap; }
 .productivity .sort-idle { display: none; }
-.table.periods > thead th { white-space: normal; vertical-align: bottom; }
+.table.periods > thead th, .table.lead-times > thead th { white-space: normal; vertical-align: bottom; }
 @media (max-width: 575.98px) { .table.periods > * > tr > * { padding-left: 6px; padding-right: 6px; } }
 @media (min-width: 768px) {
   .table.productivity > thead th { white-space: normal; vertical-align: bottom; line-height: 1.3; }

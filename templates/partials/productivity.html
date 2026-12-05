@@ -36,7 +36,7 @@
 <section class="card"><div class="card-head"><h2>Scheduled in this period</h2><span class="muted small">By due date, as they stand now</span></div>
 <table class="table"><thead><tr><th>State</th><th class="num">Follow-ups</th></tr></thead><tbody>
   <tr><td>Completed on time</td><td class="num">{{ history.on_time }}</td></tr><tr><td>Completed late</td><td class="num">{{ history.late }}</td></tr>
-  <tr><td>Overdue</td><td class="num {% if history.missed %}late{% endif %}">{{ history.missed }}</td></tr><tr><td>Pending, not due yet</td><td class="num">{{ history.not_due }}</td></tr>
+  <tr><td>Overdue</td><td class="num {% if history.missed %}late{% endif %}">{{ history.missed }}</td></tr><tr><td>Pending, due later in this period</td><td class="num">{{ history.not_due }}</td></tr>
   <tr><td>Rescheduled{% if history.rescheduled_late %}<div class="muted small">{{ history.rescheduled_late }} after the due time had passed</div>{% endif %}</td><td class="num">{{ history.rescheduled }}</td></tr>
   <tr><td>Moved to another employee</td><td class="num">{{ history.transferred }}</td></tr><tr><td>Cancelled</td><td class="num">{{ history.cancelled }}</td></tr>
 </tbody><tfoot><tr><td>All scheduled</td><td class="num">{{ history.total }}</td></tr></tfoot></table></section></div>
