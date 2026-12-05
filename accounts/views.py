@@ -89,5 +89,8 @@ class PasswordSetupView(auth_views.PasswordResetConfirmView):
         form.user.must_change_password = False
         response = super().form_valid(form)
         record(form.user, "account.password_set", form.user, "Set their password with a setup link", request=self.request)
-        messages.success(self.request, "Your password is saved. You can sign in now.")
+        if self.request.user.is_authenticated:  # somebody else is signed in here, such as the administrator trying out the link
+            messages.success(self.request, f"The password of {form.user} is saved. You are still signed in as {self.request.user}.")
+        else:
+            messages.success(self.request, "Your password is saved. You can sign in now.")
         return response

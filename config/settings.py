@@ -167,6 +167,12 @@ STAGNANT_LEAD_DAYS = int(os.environ.get("STAGNANT_LEAD_DAYS", "7"))
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
-    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "filters": {"hide_setup_links": {"()": "config.logs.HideSetupLinks"}},
+    "formatters": {"server": {"()": "django.utils.log.ServerFormatter", "format": "[{server_time}] {message}", "style": "{"}},
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "filters": ["hide_setup_links"]},
+        "server": {"class": "logging.StreamHandler", "filters": ["hide_setup_links"], "formatter": "server"},
+    },
+    "loggers": {"django": {"handlers": ["console"], "level": "INFO", "propagate": False}, "django.server": {"handlers": ["server"], "level": "INFO", "propagate": False}},
     "root": {"handlers": ["console"], "level": "INFO"},
 }

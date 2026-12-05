@@ -1,16 +1,21 @@
+from datetime import timedelta
+
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db.models import Count, Max, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.defaultfilters import pluralize
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_POST
 
 from accounts.forms import AdminAccountForm, EmployeeForm, NewAdminAccountForm, NewEmployeeForm, ResetPasswordForm
 from accounts.models import User
 from accounts.permissions import admin_required, super_admin_required
-from accounts.services import create_account, end_password, set_active, setup_link, update_account
+from accounts.services import create_account, end_password, password_details, set_active, setup_link, update_account
 from activities.models import LeadActivity
 from config.web import active_filter_chips, apply_sort, paginate, render_results
 from leads.models import CLOSED_STATUSES, Lead
@@ -54,10 +59,13 @@ def _sign_in_page(request, user, password="", created=False):
     """Show, once, what its owner needs to sign in: the temporary password, or the link to choose one. Neither is stored."""
     return render(request, "panel/sign_in_details.html", {
         "account": user, "password": password, "link": "" if password else setup_link(user, request), "created": created,
-        "login_url": request.build_absolute_uri(reverse("login")),
+        "login_url": request.build_absolute_uri(reverse("login")), "details": password_details(user),
+        "expires": timezone.now() + timedelta(seconds=settings.PASSWORD_RESET_TIMEOUT),
+        "only_here": request.get_host().rsplit(":", 1)[0] in ("localhost", "127.0.0.1", "[::1]"),
     })
 
 
+@sensitive_post_parameters("password1", "password2")
 @admin_required
 @never_cache
 def employee_create(request):
@@ -89,7 +97,7 @@ def employee_detail(request, pk):
     held, m = metrics.held_leads(user), metrics.one_employee_metrics(user, period)
     activity, unit = charts.activity_charts(period, m, user), metrics.automatic_unit(period)
     return render(request, "panel/employee_detail.html", {
-        "person": user, "form": form, "period": period, "held": held, "m": m,
+        "person": user, "password": password_details(user), "form": form, "period": period, "held": held, "m": m,
         "follow_up_rate": metrics.follow_up_note(metrics.follow_up_completion(period, user)),
         "charts": [
             charts.card(activity["calls"], unit=unit), charts.card(activity["conversions"], unit=unit),
@@ -118,6 +126,7 @@ def administrators(request):
     return render(request, "panel/administrators.html", {"people": people})
 
 
+@sensitive_post_parameters("password1", "password2")
 @super_admin_required
 @never_cache
 def administrator_create(request):
@@ -174,6 +183,14 @@ def account_password(request, pk):
     return _password_page(request, user, ResetPasswordForm(user=user))
 
 
+@admin_required
+def account_password_status(request, pk):
+    """The part of a page that shows whether somebody has chosen their password yet."""
+    user = _manageable_account(request, pk)
+    return render(request, "partials/password_status.html", {"person": user, "password": password_details(user)})
+
+
+@sensitive_post_parameters("password1", "password2")
 @admin_required
 @require_POST
 @never_cache

@@ -2,14 +2,18 @@
 administrators hand out a link, or a temporary password that must be replaced at the first sign-in."""
 import re
 import unicodedata
+from datetime import timedelta
 
+from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.encoding import force_bytes
 from django.utils.http import urlsafe_base64_encode
 
+from audit.models import AuditLog
 from audit.services import record
 
 from .models import EmployeeProfile, User
@@ -44,6 +48,23 @@ def setup_link(user, request):
     """A link to choose a password. It works once, for a few days, until the password or the last sign-in changes."""
     path = reverse("password_setup", args=[urlsafe_base64_encode(force_bytes(user.pk)), default_token_generator.make_token(user)])
     return request.build_absolute_uri(path)
+
+
+def password_details(user):
+    """What an administrator may know about a password: its state, since when, and until when a setup link works.
+
+    The dates come from the audit log; links themselves are not stored anywhere.
+    """
+    state, history = user.password_state, AuditLog.objects.filter(object_type="user", object_id=str(user.pk))
+    actions = ["account.password_set", "account.password_changed"] if state == "own" else ["account.created", "account.password_reset"]
+    entry = history.filter(action__in=actions).first()
+    details = {"state": state, "at": entry.created_at if entry else None, "expires": None, "link_works": False}
+    if entry and state == "none":
+        details["expires"] = entry.created_at + timedelta(seconds=settings.PASSWORD_RESET_TIMEOUT)
+        # A link belongs to one email address: changing the address ends it
+        moved = history.filter(action="account.updated", created_at__gt=entry.created_at, metadata__changes__has_key="Email address").exists()
+        details["link_works"] = details["expires"] > timezone.now() and not moved
+    return details
 
 
 def _save_employee(user, details):

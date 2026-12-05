@@ -1,10 +1,13 @@
 """Creating and managing accounts: employee IDs, usernames, setup links, privileges and the audit trail."""
+import io
+import logging
 from datetime import date, timedelta
 from importlib import import_module
 from unittest import mock
 
 from django.apps import apps
 from django.conf import settings
+from django.contrib.auth.tokens import default_token_generator
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.test import override_settings
@@ -224,6 +227,118 @@ class SetupLinkTests(AccountCase):
         from django.conf import global_settings
         self.assertEqual(global_settings.PASSWORD_HASHERS[0], "django.contrib.auth.hashers.PBKDF2PasswordHasher")
         self.assertFalse(hasattr(import_module("config.settings"), "PASSWORD_HASHERS"))
+
+
+class PasswordManagementTests(AccountCase):
+    """What an administrator sees and does: set up, share, check, reset."""
+
+    def page(self, name="employee_detail", user=None, client=None):
+        return (client or self.client).get(reverse(f"panel:{name}", args=[user.pk] if user else []))
+
+    def reset(self, user, client=None, **data):
+        return (client or self.client).post(reverse("panel:account_reset", args=[user.pk]), {"password_method": "link", **data})
+
+    def test_set_up_share_and_complete(self):
+        for manager in (self.admin, self.owner):
+            self.client.force_login(manager)
+            user = User.objects.create_user(f"new{manager.pk}@x.test", None, full_name="Newt Person")
+            EmployeeProfile.objects.create(user=user, employee_id=f"N{manager.pk}")
+            url = reverse("panel:account_password", args=[user.pk])
+            for page in (self.page(user=user), self.page("employees"), self.page("productivity_person", user)):
+                self.assertContains(page, url)
+                self.assertContains(page, "Set up password")
+            self.assertContains(self.page(user=user), "No setup link has been made")
+            self.assertEqual(self.client.get(url).context["form"]["password_method"].value(), "link")
+            made = self.reset(user)
+            self.assertContains(made, made.context["link"])
+            self.assertContains(made, "Nothing has been emailed")
+            self.assertContains(self.page(user=user), "has not been used")
+            self.assertRedirects(self.set_password(made.context["link"], client=self.client_class()), reverse("login"))
+            page = self.page(user=user)
+            self.assertContains(page, "chose their own password on")
+            self.assertContains(page, "Reset password")
+            self.assertNotContains(page, "Password not set")
+            self.assertTrue(self.login(user.email))
+
+    def test_the_status_knows_when_a_link_has_stopped_working(self):
+        self.reset(self.ann)
+        details = services.password_details(User.objects.get(pk=self.ann.pk))
+        self.assertTrue(details["link_works"])
+        self.assertEqual(details["expires"] - details["at"], timedelta(days=3))
+        with override_settings(PASSWORD_RESET_TIMEOUT=-1):
+            self.assertContains(self.page(user=self.ann), "no longer works")
+        link = self.reset(self.ann).context["link"]
+        self.client.post(reverse("panel:employee_edit", args=[self.ann.pk]), {"full_name": "Ann", "email": "other@x.test", "employee_id": self.ann.profile.employee_id, "username": "ann", "is_active": "1"})
+        self.assertContains(self.page(user=self.ann), "no longer works")
+        self.assertContains(self.visitor.get(link), "no longer works")
+
+    def test_three_days_and_not_longer(self):
+        link = self.reset(self.ann).context["link"]
+        now = default_token_generator._now()
+        for days, works in ((timedelta(days=3, seconds=-5), True), (timedelta(days=3, seconds=5), False)):
+            with mock.patch.object(type(default_token_generator), "_now", return_value=now + days):
+                self.assertEqual(self.client_class().get(link, follow=True).context["validlink"], works)
+
+    def test_the_status_is_only_for_managers_of_the_account(self):
+        url = reverse("panel:account_password_status", args=[self.ann.pk])
+        self.assertContains(self.client.get(url), "Password set")
+        self.assertEqual(self.page("account_password_status", self.owner).status_code, 403)
+        for person, code in ((self.ann, 403), (self.bob, 403), (self.owner, 200)):
+            self.client.force_login(person)
+            self.assertEqual(self.client.get(url).status_code, code)
+        self.assertEqual(self.page("account_password_status", self.admin).status_code, 200)
+        self.assertEqual(self.reset(self.owner).status_code, 403)  # one's own password is changed with the old one
+        self.client.force_login(self.ann)
+        for target in (self.ann, self.bob, self.admin):
+            self.assertEqual(self.reset(target).status_code, 403)
+            self.assertEqual(self.page("account_password", target).status_code, 403)
+
+    def test_a_super_admin_sets_up_administrators(self):
+        self.client.force_login(self.owner)
+        self.assertContains(self.page("administrators"), reverse("panel:account_password", args=[self.admin.pk]))
+        self.assertNotContains(self.page("administrators"), reverse("panel:account_password", args=[self.owner.pk]))
+        self.assertRedirects(self.set_password(self.reset(self.admin).context["link"]), reverse("login"))
+        self.assertTrue(self.login(self.admin.email))
+
+    def test_inactive_accounts_can_be_prepared(self):
+        User.objects.filter(pk=self.ann.pk).update(is_active=False)
+        self.assertContains(self.page(user=self.ann), reverse("panel:account_password", args=[self.ann.pk]))
+        made = self.reset(self.ann)
+        self.assertContains(made, "Activate it first")
+        self.assertContains(self.visitor.get(made.context["link"]), "no longer works")
+
+    def test_a_new_password_ends_the_pause_after_failed_sign_ins(self):
+        for _ in range(settings.LOGIN_MAX_FAILURES):
+            self.login("ann@x.test", "wrong")
+        self.assertFalse(self.login("ann@x.test", "pw"))
+        self.set_password(self.reset(self.ann).context["link"])
+        self.assertTrue(self.login("ann@x.test"))
+        for _ in range(settings.LOGIN_MAX_FAILURES):
+            self.login("bob@x.test", "wrong")
+        self.assertFalse(self.login("bob@x.test", "pw"))  # only for that person
+
+    def test_trying_the_link_as_the_administrator(self):
+        """In the administrator's own browser it must be clear whose password it is, and who is signed in."""
+        link = self.reset(self.ann).context["link"]
+        self.assertContains(self.client.get(link, follow=True), "You are signed in as")
+        self.set_password(link, client=self.client)
+        self.assertContains(self.client.get(reverse("panel:dashboard")), "You are still signed in as")
+
+    def test_the_logs_do_not_contain_the_link(self):
+        path = self.reset(self.ann).context["link"].replace("http://testserver", "")
+        token = path.rstrip("/").rpartition("/")[2]
+        root, server = logging.getLogger("django"), logging.getLogger("django.server")
+        texts = []
+        for logger in (root, server):
+            handler = logger.handlers[0]
+            stream = io.StringIO()
+            with mock.patch.object(handler, "stream", stream):
+                logger.warning('"%s" %s %s', f"GET {path} HTTP/1.1", "404", 12)
+                logger.warning("Not Found: %s", path)
+            texts.append(stream.getvalue())
+        self.assertEqual("".join(texts).count("[hidden]"), 4)
+        self.assertNotIn(token, "".join(texts))
+        self.assertIn("/welcome/", texts[0])
 
 
 class PrivilegeTests(AccountCase):

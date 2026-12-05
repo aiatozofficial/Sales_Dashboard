@@ -1,2 +1,2 @@
-{# Needs person. #}
-<span class="status status-{% if person.state == "active" and person.must_change_password %}invited{% else %}{{ person.state }}{% endif %}">{% if person.state == "active" and person.must_change_password %}Temporary password{% elif person.state == "active" %}Active{% elif person.state == "invited" %}Password not set{% else %}Inactive{% endif %}</span>
+{# Needs person. Whether the account is open; the password has its own badge in password_state.html. #}
+<span class="status status-{% if person.is_active %}active{% else %}inactive{% endif %}">{% if person.is_active %}Active{% else %}Inactive{% endif %}</span>

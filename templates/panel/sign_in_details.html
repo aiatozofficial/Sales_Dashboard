@@ -2,8 +2,9 @@
 {% block title %}Sign-in details{% endblock %}
 {% block crumb %}Sign-in details{% endblock %}
 {% block content %}
-<div class="page-head"><h1>{% if created %}Account created for {{ account }}{% elif password %}New temporary password for {{ account }}{% else %}New password link for {{ account }}{% endif %}</h1></div>
+<div class="page-head"><h1>{% if created %}Account created for {{ account }}{% elif password %}Temporary password for {{ account }}{% else %}Setup link for {{ account }}{% endif %}</h1></div>
 <div class="card form-card"><div class="card-body">
+  {% if not account.is_active %}<div class="alert alert-warning">This account is inactive. Activate it first, or {{ account }} can't sign in.</div>{% endif %}
   {% if password %}
   <label class="form-label" for="details">Sign-in details to send to {{ account }}</label>
   <textarea class="form-control sign-in-details mb-2" id="details" rows="{% if account.staff_id %}6{% else %}4{% endif %}" readonly>Sign in at: {{ login_url }}
@@ -12,13 +13,26 @@ Username: {{ account.username }}{% endif %}{% if account.staff_id %}
 Employee ID: {{ account.staff_id }}{% endif %}
 Temporary password: {{ password }}</textarea>
   <button type="button" class="btn btn-primary" data-copy="details"><i class="bi bi-copy" aria-hidden="true"></i> <span>Copy details</span></button>
-  <p class="muted small mt-3 mb-4">Copy them now: this password is shown only once. At the first sign-in, {{ account }} has to choose their own.{% if not account.is_active %} <strong>This account is inactive: activate it first.</strong>{% endif %}</p>
+  <p class="muted small mt-3 mb-4">Nothing has been emailed: send the details yourself. Copy them now, because this password is shown only once. At the first sign-in, {{ account }} has to choose their own.</p>
   {% else %}
-  <label class="form-label" for="link">Password setup link</label>
+  <label class="form-label" for="link">One-time setup link</label>
   <div class="copy"><input class="form-control" id="link" value="{{ link }}" readonly><button type="button" class="btn btn-primary" data-copy="link"><i class="bi bi-copy" aria-hidden="true"></i> <span>Copy link</span></button></div>
-  <p class="muted small mt-2 mb-4">Send it only to {{ account }}. It works once, within 3 days.{% if not account.is_active %} <strong>This account is inactive: activate it first.</strong>{% endif %}</p>
-  <dl class="facts mb-4">{% if account.staff_id %}<div><dt>Employee ID</dt><dd>{{ account.staff_id }}</dd></div>{% endif %}{% if account.username %}<div><dt>Username</dt><dd>{{ account.username }}</dd></div>{% endif %}<div><dt>Email</dt><dd>{{ account.email }}</dd></div></dl>
+  <p class="muted small mt-2">Works once, until {{ expires|date:"j M Y, g:i A" }}. It is shown only here. If it gets lost, create a new one.</p>
+  <h2 class="h6 mt-4">Share it yourself</h2>
+  <p>Nothing has been emailed. Send the link to {{ account }} only, for example by WhatsApp. They open it, choose their own password and then sign in.</p>
+  <label class="form-label" for="message">Message you can send</label>
+  <textarea class="form-control sign-in-details mb-2" id="message" rows="8" readonly>Hello {{ account.get_short_name }}, choose your password here:
+{{ link }}
+
+The link works once, until {{ expires|date:"j M Y, g:i A" }}.
+Then sign in at {{ login_url }}
+Email: {{ account.email }}{% if account.username %}
+Username: {{ account.username }}{% endif %}{% if account.staff_id %}
+Employee ID: {{ account.staff_id }}{% endif %}</textarea>
+  <button type="button" class="btn btn-outline-primary" data-copy="message"><i class="bi bi-copy" aria-hidden="true"></i> <span>Copy message</span></button>
   {% endif %}
+  {% if only_here %}<div class="alert alert-warning mt-4 mb-0">The address {{ request.get_host }} opens only on this computer. {{ account }} has to use this computer, until the application runs at an address the whole team can reach.</div>{% endif %}
+  <div class="my-4 pt-3 border-top">{% include "partials/password_status.html" with person=account password=details %}</div>
   <a class="btn btn-outline-secondary" href="{% if account.is_employee %}{% url 'panel:employee_detail' account.pk %}{% else %}{% url 'panel:administrators' %}{% endif %}">Done</a>
   {% if created and account.is_employee %}<a class="btn btn-link" href="{% url 'panel:employee_create' %}">Add another employee</a>{% endif %}
 </div></div>

@@ -284,7 +284,12 @@
   // First password of an account: temporary, or chosen by its owner with a link
   document.querySelectorAll("[data-first-password]").forEach((box) => {
     const fields = [...box.querySelectorAll("input.form-control")];
-    const sync = () => { box.querySelector("[data-temporary]").hidden = box.querySelector("[type=radio]:checked")?.value !== "temporary"; };
+    const submit = box.closest("form").querySelector("[data-link-text]"), text = submit?.textContent;
+    const sync = () => {
+      const temporary = box.querySelector("[type=radio]:checked")?.value === "temporary";
+      box.querySelector("[data-temporary]").hidden = !temporary;
+      if (submit) submit.textContent = temporary ? text : submit.dataset.linkText;
+    };
     box.addEventListener("change", sync);
     sync();
     box.querySelector("[data-generate-password]").addEventListener("click", () => {

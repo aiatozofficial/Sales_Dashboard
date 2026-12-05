@@ -87,6 +87,17 @@ class User(AbstractUser):
         return "active" if self.has_usable_password() else "invited"
 
     @property
+    def password_state(self):
+        """none, temporary (set by an administrator, replaced at the first sign-in) or own."""
+        if not self.has_usable_password():
+            return "none"
+        return "temporary" if self.must_change_password else "own"
+
+    @property
+    def password_state_label(self):
+        return {"none": "Password not set", "temporary": "Temporary password", "own": "Password set"}[self.password_state]
+
+    @property
     def is_employee(self):
         return self.role == self.Role.EMPLOYEE
 

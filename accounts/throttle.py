@@ -21,10 +21,15 @@ def is_blocked(request, name):
     failures = recent.filter(action="auth.login_failed")
     if failures.count() >= settings.LOGIN_MAX_FAILURES_PER_ADDRESS:
         return True
-    key = _key(name, find_account(name))
+    account = find_account(name)
+    key = _key(name, account)
     last_success = recent.filter(action="auth.login", metadata__key=key).first()
     if last_success:
         failures = failures.filter(created_at__gt=last_success.created_at)
+    if account:  # a new password starts afresh: the failures were made with the old one
+        renewed = AuditLog.objects.filter(object_type="user", object_id=str(account.pk), action__in=["account.password_reset", "account.password_set"]).first()
+        if renewed:
+            failures = failures.filter(created_at__gt=renewed.created_at)
     return failures.filter(metadata__key=key).count() >= settings.LOGIN_MAX_FAILURES
 
 

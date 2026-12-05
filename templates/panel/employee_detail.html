@@ -17,6 +17,7 @@
 <div class="notice late-notice"><div><strong>{{ m.active_leads }} open lead{{ m.active_leads|pluralize }} still belong to this inactive account.</strong><div class="small muted">Reassign them from the lead list, or return them to the unassigned pool. Their pending follow-ups are then cancelled.</div></div>
   <div class="end d-flex gap-2"><a class="btn btn-sm btn-outline-secondary" href="{{ leads_url }}?employee={{ person.pk }}&amp;status=OPEN">Show leads</a><form method="post" action="{% url 'panel:employee_release' person.pk %}" data-confirm="Return all open leads of {{ person }} to the unassigned pool?">{% csrf_token %}<button class="btn btn-sm btn-primary">Return to pool</button></form></div></div>
 {% endif %}
+{% include "partials/password_card.html" %}
 <section class="card mb-4"><div class="card-body"><dl class="facts">
   <div><dt>Employee ID</dt><dd>{{ person.profile.employee_id }}</dd></div><div><dt>Username</dt><dd>{{ person.username|default:"–" }}</dd></div>
   <div><dt>Email</dt><dd>{{ person.email }}</dd></div><div><dt>Phone</dt><dd>{{ person.profile.phone|default:"–" }}</dd></div>

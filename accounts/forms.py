@@ -80,7 +80,7 @@ class FirstPasswordMixin(forms.Form):
 
     password_method = forms.ChoiceField(
         label="Password", required=False, initial="temporary", widget=forms.RadioSelect,
-        choices=[("temporary", "Create a temporary password"), ("link", "Send a link to choose one")],
+        choices=[("temporary", "Create a temporary password"), ("link", "Create a one-time setup link")],
     )
     password1 = forms.CharField(label="Temporary password", required=False, strip=False, max_length=128, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
     password2 = forms.CharField(label="Repeat the password", required=False, strip=False, max_length=128, widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}))
@@ -110,8 +110,10 @@ class FirstPasswordMixin(forms.Form):
 
 class ResetPasswordForm(StyledFormMixin, FirstPasswordMixin):
     def __init__(self, *args, user, **kwargs):
+        kwargs.setdefault("initial", {"password_method": "link"})
         super().__init__(*args, **kwargs)
         self.user = user
+        self.fields["password_method"].choices = reversed(self.fields["password_method"].choices)
 
     def account(self):
         return self.user

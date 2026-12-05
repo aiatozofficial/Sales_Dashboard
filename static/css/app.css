@@ -704,8 +704,13 @@ a, .btn, .form-control, .form-select, .form-check-input, .item, .metric, .sum, .
 .pill-brand { background: var(--brand-soft); color: var(--brand-strong); }
 .pill-muted { background: var(--neutral-soft); color: var(--neutral); }
 
-/* First password of an account */
-.first-password { border-top: 1px solid var(--line); margin-top: var(--space-2); padding-top: var(--space-4); }
+/* Password of an account */
+.password-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3) var(--space-5, 32px); }
+.password-card > div { flex: 1 1 380px; }
+.password-card h2 { font-size: 1rem; margin: 0 0 var(--space-2); }
+.password-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.password-status p { flex: 1 1 300px; margin: 0; color: var(--ink-2); font-size: var(--text-sm); }
+.first-password:not(:nth-child(2)) { border-top: 1px solid var(--line); margin-top: var(--space-2); padding-top: var(--space-4); }
 .first-password .choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-bottom: var(--space-4); }
 .first-password .choice { display: flex; gap: 10px; padding: var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius); cursor: pointer; }
 .first-password .choice:has(:checked) { border-color: var(--brand); background: var(--brand-soft); }

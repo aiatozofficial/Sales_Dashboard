@@ -106,9 +106,13 @@ Rules worth keeping when extending it:
 
 - People sign in with their email address, username or employee ID. An employee ID and a username are made automatically
   unless you enter your own; both are unique in the database.
-- A new account has no password. The administrator sends its owner a link that works once, within 3 days
-  (`PASSWORD_RESET_TIMEOUT`). Resetting a password ends the old password and all sessions at once and gives a new link.
-  There is no mail server, so "forgot password" goes through an administrator.
+- **Passwords**: the employee list and each account page show whether a password is set, with **Set up password** or
+  **Reset password** beside it. Both give a link that works once, within 3 days (`PASSWORD_RESET_TIMEOUT`), or a temporary
+  password that is replaced at the first sign-in. There is no mail server: copy the link and send it yourself. A new link
+  ends the earlier ones; a reset also ends the old password and all sessions at once, and lifts the pause described below.
+- Links contain the address with which the application was opened. A link made at `127.0.0.1` opens only on that computer.
+- Links and passwords are not stored. The logs hide the secret part of a link (`config/logs.py`); a proxy in front of the
+  application keeps its own access log, so exclude `/welcome/` there.
 - An Admin manages employees. Only a Super Admin manages administrators and reads the audit log.
 - Five failed sign-ins for one account from one address, or 40 from one address, pause sign-in there for 15 minutes.
 

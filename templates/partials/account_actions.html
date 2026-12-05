@@ -1,4 +1,2 @@
-{# Needs person; size is optional. The buttons that end or restore access to an account. #}
-{% if person.state == "active" %}<a class="btn {{ size }} btn-outline-secondary" href="{% url 'panel:account_password' person.pk %}">Reset password</a>
-{% elif person.state == "invited" %}<a class="btn {{ size }} btn-outline-secondary" href="{% url 'panel:account_password' person.pk %}">Set password</a>{% endif %}
+{# Needs person; size is optional. #}
 <form method="post" action="{% url 'panel:account_status' person.pk %}" {% if person.is_active %}data-confirm="Deactivate {{ person }}? They are signed out now and cannot sign in again. Their records are kept."{% endif %}>{% csrf_token %}<input type="hidden" name="active" value="{% if person.is_active %}0{% else %}1{% endif %}"><button class="btn {{ size }} {% if person.is_active %}btn-outline-danger{% else %}btn-outline-primary{% endif %}">{% if person.is_active %}Deactivate{% else %}Activate{% endif %}</button></form>

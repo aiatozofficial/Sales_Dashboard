@@ -27,6 +27,7 @@ urlpatterns = [
     path("administrators/<int:pk>/edit/", views_people.administrator_edit, name="administrator_edit"),
     path("accounts/<int:pk>/status/", views_people.account_status, name="account_status"),
     path("accounts/<int:pk>/password/", views_people.account_password, name="account_password"),
+    path("accounts/<int:pk>/password/status/", views_people.account_password_status, name="account_password_status"),
     path("accounts/<int:pk>/reset-password/", views_people.account_reset, name="account_reset"),
     # Leads
     path("leads/", views_leads.leads, name="leads"),
