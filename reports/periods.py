@@ -29,6 +29,16 @@ class Period:
             query &= Q(**{f"{field}__lt": self._midnight(self.end + timedelta(days=1))})
         return query
 
+    def previous(self):
+        """The same number of days just before, or the month before a whole month. None without a start."""
+        if self.start is None:
+            return None
+        end = self.end or timezone.localdate()
+        before = self.start - timedelta(days=1)
+        if self.start.day == 1 and end + timedelta(days=1) == (self.start + timedelta(days=31)).replace(day=1):
+            return Period(before.replace(day=1), before)
+        return Period(self.start - (end - self.start) - timedelta(days=1), before)
+
     def __str__(self):
         if not self.start and not self.end:
             return self.label

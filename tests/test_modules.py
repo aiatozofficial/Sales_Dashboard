@@ -166,7 +166,7 @@ class AnalyticsTests(ModuleTestCase):
             self.assertEqual([row["employee"].full_name for row in response.context["rows"]], names)
 
     def test_conversion_rate_says_what_it_is_based_on(self):
-        self.assertContains(self.open("workspace:performance", user=self.bob), "2 leads assigned")
+        self.assertContains(self.open("workspace:performance", user=self.bob, view="sales"), "0 of 2 assigned")
 
 
 class ReportCentreTests(ModuleTestCase):

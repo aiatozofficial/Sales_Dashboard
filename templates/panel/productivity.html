@@ -1,0 +1,52 @@
+{% extends "panel/base.html" %}
+{% load navigation %}
+{% block title %}Employee productivity{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Employee productivity</h1><div class="actions"><a class="btn btn-outline-secondary" data-keep-query href="{% url 'panel:report' 'performance' %}?period=30d"><i class="bi bi-download" aria-hidden="true"></i> Download</a></div></div>
+<form class="filters" hx-get="{{ request.path }}" hx-trigger="change, input delay:300ms from:find input[type=search], submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
+  <div class="wide"><label class="form-label" for="q">Search</label><input class="form-control" type="search" id="q" name="q" value="{{ q }}" placeholder="Name or employee ID"></div>
+  <div><label class="form-label" for="status">Account</label><select class="form-select" id="status" name="status"><option value="">All</option><option value="active" {% if status == "active" %}selected{% endif %}>Active</option><option value="inactive" {% if status == "inactive" %}selected{% endif %}>Inactive</option></select></div>
+  {% include "partials/filter.html" with field=form.period %}{% include "partials/filter.html" with field=form.start custom=True %}{% include "partials/filter.html" with field=form.end custom=True %}
+  {% include "partials/reset_filters.html" %}
+</form>
+<div id="results">{% partialdef results inline %}
+{% url 'panel:employees' as people_url %}{% url 'panel:follow_ups' as follow_url %}
+<h2 class="group-title">Whole team <span class="muted small">{{ period }}</span></h2>
+<div class="metrics five">
+  {% include "partials/metric.html" with label="Active employees" value=active note="Right now" url=people_url|add:"?status=active" %}
+  {% include "partials/metric.html" with label="Leads assigned" value=team.assigned %}
+  {% include "partials/metric.html" with label="Calls attempted" value=team.calls %}
+  {% include "partials/metric.html" with label="Leads contacted" value=team.contacted note="Each lead once" %}
+  {% if team.calls %}{% include "partials/metric.html" with label="Successful connections" value=team.connections note=team.connect_rate|stringformat:"s%% of calls" %}{% else %}{% include "partials/metric.html" with label="Successful connections" value=team.connections note="No calls yet" %}{% endif %}
+  {% include "partials/metric.html" with label="Qualified leads" value=team.qualified %}
+  {% include "partials/metric.html" with label="Converted leads" value=team.converted %}
+  {% include "partials/metric.html" with label="Follow-ups completed" value=team.follow_ups_completed note=follow_up_note %}
+  {% include "partials/metric.html" with label="Overdue follow-ups" value=team.overdue note="Right now" alert=True url=follow_url|add:"?show=overdue" %}
+  {% include "partials/metric.html" with label="Median first response" value=first.median|clock note=first|response_note %}
+</div>
+<section class="card">
+{% include "partials/active_filters.html" %}
+{% if page.paginator.count %}<div class="table-responsive"><table class="table stack productivity"><thead><tr>
+  {% include "partials/sort_th.html" with key="name" label="Employee" %}{% include "partials/sort_th.html" with key="assigned" label="Assigned" class="num" %}{% include "partials/sort_th.html" with key="active_leads" label="Active now" class="num" %}{% include "partials/sort_th.html" with key="calls" label="Calls" class="num" %}{% include "partials/sort_th.html" with key="connected_leads" label="Connected leads" class="num" %}{% include "partials/sort_th.html" with key="follow_up_rate" label="Follow-ups done" class="num" %}{% include "partials/sort_th.html" with key="overdue" label="Overdue now" class="num" %}{% include "partials/sort_th.html" with key="qualified" label="Qualified" class="num" %}{% include "partials/sort_th.html" with key="converted" label="Converted" class="num" %}{% include "partials/sort_th.html" with key="conversion_rate" label="Conversion" class="num" %}{% include "partials/sort_th.html" with key="response" label="First response" class="num" %}
+</tr></thead><tbody>
+{% for r in page %}<tr>
+  <td class="title"><a class="person-cell" href="{% url 'panel:productivity_person' r.employee.pk %}{% querystring q=None status=None sort=None page=None %}"><span class="avatar avatar-sm {{ r.employee.pk|avatar_tone }}" aria-hidden="true">{{ r.employee.initials }}</span><span><span class="fw-semibold d-block">{{ r.employee }}</span><span class="muted small">{{ r.employee.staff_id }}{% if not r.employee.is_active %}, inactive{% endif %}</span></span></a></td>
+  <td class="num" data-label="Assigned">{{ r.assigned }}</td><td class="num" data-label="Active now">{{ r.active_leads }}</td><td class="num" data-label="Calls">{{ r.calls }}</td><td class="num" data-label="Connected leads">{{ r.connected_leads }}</td>
+  <td class="num" data-label="Follow-ups done"><div>{{ r.follow_up_rate|share }}{% if r.follow_up_rate is not None %}<div class="muted small">{{ r.follow_ups.done }} of {{ r.follow_ups.done|add:r.follow_ups.missed }}</div>{% endif %}</div></td>
+  <td class="num {% if r.overdue %}late{% endif %}" data-label="Overdue now">{{ r.overdue }}</td><td class="num" data-label="Qualified">{{ r.qualified }}</td><td class="num" data-label="Converted">{{ r.converted }}</td>
+  <td class="num" data-label="Conversion"><div>{{ r.conversion_rate|share }}{% if r.assigned %}<div class="muted small">{{ r.cohort_converted }} of {{ r.assigned }}</div>{% endif %}</div></td>
+  <td class="num" data-label="First response"><div>{{ r.response|clock }}{% if r.first.held %}<div class="muted small">{{ r.first.responded }} of {{ r.first.held }}</div>{% endif %}</div></td>
+</tr>{% endfor %}
+</tbody></table></div>{% include "partials/pager.html" %}
+{% elif request.GET %}{% include "partials/no_match.html" with text="No employees match these filters." %}{% else %}<div class="empty"><i class="bi bi-people" aria-hidden="true"></i>No employees yet. Add them under Employees.</div>{% endif %}
+</section>
+<details class="definitions"><summary>How to read these figures</summary><ul>
+  <li><strong>Connected leads:</strong> different leads reached by phone. <strong>Leads contacted</strong> also counts messages and calls without an answer.</li>
+  <li><strong>Follow-ups done:</strong> of the follow-ups due in the period up to now, the share completed. <strong>Overdue now</strong> doesn't depend on the period.</li>
+  <li><strong>Conversion:</strong> of the leads assigned in the period, the share converted so far. <strong>Converted</strong> counts by the day of conversion, so the two can differ.</li>
+  <li><strong>First response:</strong> median time from assignment to the first interaction the employee recorded, in clock hours, not working hours. “12 of 20” means that 12 of the 20 leads assigned in the period and still held have had a response.</li>
+  <li><strong>Comparing people:</strong> a rate based on a few leads changes quickly. Open an employee and choose Sales to compare conversion for the same lead sources.</li>
+  <li>The team figures count each lead once and include work logged by administrators, so they can differ from the sum of the rows.</li>
+</ul></details>
+{% endpartialdef %}</div>
+{% endblock %}

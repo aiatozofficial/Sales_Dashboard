@@ -57,7 +57,7 @@ class RoleTests(AppTestCase):
         skip = {"import_detail", "import_mapping", "import_errors", "employee_release", "lead_assign", "account_status",
                 "account_reset", "import_confirm", "import_cancel", "lead_export", "report_download", "follow_up_complete"}
         self.client.force_login(self.owner)
-        ids = {"employee": self.ann.pk, "administrator": self.admin.pk, "lead": lead.pk, "account": self.ann.pk}
+        ids = {"employee": self.ann.pk, "administrator": self.admin.pk, "lead": lead.pk, "account": self.ann.pk, "productivity": self.ann.pk}
         for pattern in panel_urls:
             if pattern.name in skip:
                 continue

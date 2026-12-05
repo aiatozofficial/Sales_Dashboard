@@ -2,6 +2,6 @@
 {% block title %}My performance{% endblock %}
 {% block content %}
 <div class="page-head"><h1>My performance</h1><div class="actions"><a class="btn btn-outline-secondary" data-keep-query href="{% url 'workspace:downloads' %}?period=30d"><i class="bi bi-download" aria-hidden="true"></i> Download</a></div></div>
-{% include "partials/analytics.html" %}
+{% include "partials/productivity.html" %}
 {% endblock %}
 {% block scripts %}{% include "partials/chart_scripts.html" %}{% endblock %}

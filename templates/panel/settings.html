@@ -24,6 +24,7 @@
           <div><dt>Import limit</dt><dd>{{ config.import_mb }} MB / {{ config.import_rows|intcomma }} rows</dd></div>
           <div><dt>PDF export limit</dt><dd>{{ config.pdf_rows|intcomma }} rows</dd></div>
           <div><dt>Sign-in lockout</dt><dd>{{ config.lockout_attempts }} attempts / {{ config.lockout_minutes }} min</dd></div>
+          <div><dt>Stagnant lead</dt><dd>More than {{ config.stagnant_days }} days without a recorded interaction</dd></div>
         </dl>
       </div>
     </section>

@@ -26,6 +26,7 @@ ADMIN = [
     ]),
     ("Team and results", [
         ("Employees", "people", "panel:employees", ("panel:employee",)),
+        ("Employee productivity", "speedometer2", "panel:productivity", ("panel:productivity_",)),
         ("Performance analytics", "graph-up", "panel:performance", ()),
         ("Reports & downloads", "download", "panel:reports", ("panel:report",)),
     ]),
@@ -93,6 +94,39 @@ def avatar_tone(user_id):
         return f"avatar-{int(user_id) % 6}"
     except (TypeError, ValueError):
         return "avatar-0"
+
+
+@register.filter
+def clock(seconds):
+    """A length of time in clock minutes or hours. Unknown is a dash."""
+    if seconds is None:
+        return "–"
+    minutes = round(seconds / 60)
+    if minutes < 60:
+        return f"{minutes} min"
+    hours = minutes / 60
+    return f"{hours:,.0f} h" if hours >= 100 else f"{round(hours, 1):g} h"
+
+
+@register.filter
+def share(value):
+    """A percentage. A share of nothing is a dash."""
+    return "–" if value is None else f"{value:g}%"
+
+
+@register.filter
+def response_note(first):
+    return f"Clock hours, {first['responded']} of {first['held']} leads" if first["held"] else "No leads assigned"
+
+
+@register.filter
+def follow_up_note(completion):
+    return f"{completion['done']} of {completion['done'] + completion['missed']} due"
+
+
+@register.filter
+def conversion_note(m):
+    return f"{m['cohort_converted']} of {m['assigned']} assigned"
 
 
 @register.filter

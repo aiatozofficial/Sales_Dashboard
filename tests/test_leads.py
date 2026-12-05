@@ -205,6 +205,19 @@ class ImportTests(AppTestCase):
             self.assertTrue(response.context["form"].errors["file"], file.name)
         self.assertEqual(LeadImportBatch.objects.count(), 0)
 
+    def test_lead_source_headers(self):
+        for header in ("LEADSOURCE", "LeadSource", "Lead Source", "LEAD_SOURCE", "lead-source", "Source"):
+            self.assertEqual(importing.guess_mapping(["CUSTOMERNAME", "PHONE", header]).get("source"), 2, header)
+        self.assertEqual(importing.guess_mapping(["Name", "Phone", "Source", "LEADSOURCE"])["source"], 2)  # the plain name first
+        self.assertNotIn("source", importing.guess_mapping(["Name", "Phone", "SOURCECODE", "DEALSIZE"]))
+
+    def test_leadsource_reaches_the_lead(self):
+        upload = SimpleUploadedFile("leads.csv", b"Name,Phone,LEADSOURCE\nAsha,9876500001,FB Ads\nRavi,9876500002,\n")
+        batch = importing.create_batch(upload, user=self.admin)
+        importing.validate_batch(batch.pk, batch.column_mapping)
+        importing.confirm_batch(batch.pk, user=self.admin)
+        self.assertEqual(dict(batch.leads.values_list("customer_name", "source")), {"Asha": "FB Ads", "Ravi": ""})
+
     def test_required_columns(self):
         batch = importing.create_batch(xlsx(ROWS), user=self.admin)
         response = self.client.post(reverse("panel:import_mapping", args=[batch.pk]), {"customer_name": "0", "email": "0"})

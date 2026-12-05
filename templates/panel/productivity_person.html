@@ -1,0 +1,14 @@
+{% extends "panel/base.html" %}
+{% load navigation %}
+{% block title %}{{ person }}: productivity{% endblock %}
+{% block crumb %}{{ person }}{% endblock %}
+{% block content %}
+<div class="page-head">
+  <span class="avatar avatar-lg {{ person.pk|avatar_tone }}" aria-hidden="true">{{ person.initials }}</span>
+  <div><h1>{{ person }}</h1><span class="muted small">{{ person.profile.employee_id }}{% if person.profile.designation %} · {{ person.profile.designation }}{% endif %}{% if person.profile.department %} · {{ person.profile.department }}{% endif %}</span></div>
+  {% include "partials/account_state.html" %}
+  <div class="actions"><a class="btn btn-outline-secondary" href="{% url 'panel:employee_detail' person.pk %}"><i class="bi bi-person" aria-hidden="true"></i> Account</a><a class="btn btn-outline-secondary" data-keep-query href="{% url 'panel:report' 'performance' %}?period=30d&amp;employee={{ person.pk }}"><i class="bi bi-download" aria-hidden="true"></i> Download</a></div>
+</div>
+{% include "partials/productivity.html" %}
+{% endblock %}
+{% block scripts %}{% include "partials/chart_scripts.html" %}{% endblock %}

@@ -119,8 +119,9 @@ class ChartTests(AppTestCase):
             page = response.get(reverse("workspace:performance"), {"view": section, "employee": self.ann.pk, "period": "90d"})
             self.assertNotIn("Ann", page.content.decode())
             self.assertEqual((page.context["m"]["calls"], page.context["person"]), (1, self.bob))
-            self.assertNotIn("people", page.context["chart"]["charts"][0]["data"])
-            self.assertIn(page.context["section"], ("calls", "conversions", "statuses", "followups", "channels"))
+            for card in page.context["charts"]:
+                self.assertNotIn("people", card["charts"][0]["data"])
+            self.assertIn(page.context["section"], ("activity", "leads", "followups", "sales", "trends"))
 
     def test_contact_and_call_results(self):
         self.log(self.b, self.ann, activity_type="WHATSAPP", outcome="SENT", interaction_at=self.noon - timedelta(days=2))

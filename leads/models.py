@@ -1,6 +1,8 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import models
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import Exists, OuterRef, Q, Subquery
 from django.utils import timezone
 
 
@@ -57,6 +59,39 @@ class LeadQuerySet(models.QuerySet):
 
         pending = FollowUp.objects.filter(lead=OuterRef("pk"), status=FollowUp.Status.PENDING)
         return self.annotate(next_follow_up_at=Subquery(pending.values("due_at")[:1]))
+
+    # The assignment cycle of a lead starts when its current owner received it. Only what this owner recorded since then
+    # counts, by the time of recording: an interaction that is dated back cannot make somebody look faster.
+
+    def with_held_since(self):
+        current = LeadAssignment.objects.filter(lead=OuterRef("pk"), ended_at__isnull=True)
+        return self.annotate(held_since=Subquery(current.values("assigned_at")[:1]))
+
+    def _recorded_by_owner(self, since):
+        from activities.models import LeadActivity
+
+        return LeadActivity.objects.of_lead_by(OuterRef("pk"), OuterRef("assigned_to")).filter(recorded_at__gte=since)
+
+    def with_first_response(self):
+        """held_since, first_recorded (None: no response yet) and first_interaction, when that interaction took place."""
+        own = self._recorded_by_owner(OuterRef("held_since")).order_by("recorded_at", "pk")
+        return self.with_held_since().annotate(
+            first_recorded=Subquery(own.values("recorded_at")[:1]), first_interaction=Subquery(own.values("interaction_at")[:1]),
+        )
+
+    def with_last_recorded(self):
+        own = self._recorded_by_owner(OuterRef("held_since")).order_by("-recorded_at")
+        return self.with_held_since().annotate(last_recorded=Subquery(own.values("recorded_at")[:1]))
+
+    def without_first_contact(self):
+        """Open leads on which the current owner has recorded nothing since receiving them."""
+        own = self._recorded_by_owner(OuterRef("held_since"))
+        return self.open().with_held_since().filter(~Exists(own), held_since__isnull=False)
+
+    def stagnant(self):
+        """Open leads whose owner has recorded nothing for more than STAGNANT_LEAD_DAYS, counted from the assignment at the earliest."""
+        limit = timezone.now() - timedelta(days=settings.STAGNANT_LEAD_DAYS)
+        return self.open().with_held_since().filter(~Exists(self._recorded_by_owner(limit)), held_since__lt=limit)
 
 
 class LeadImportBatch(models.Model):

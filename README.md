@@ -78,6 +78,16 @@ Rules worth keeping when extending it:
 - **Successful connection**: a phone call in which the customer was reached, including "asked to call back".
 - **Calls** count for the person who logged them. **Qualified** and **converted** count for the lead's owner at that
   moment, even if an administrator records the change. A conversion stops counting if the lead later leaves Converted.
+- **Connected leads**: different leads reached by phone; successful connections counts the calls. **Leads contacted**
+  counts leads with any logged interaction, answered or not.
+- **First response**: from the assignment to the first interaction the present owner recorded, in clock hours. It uses
+  the time of recording, so dating an interaction back changes nothing. After a reassignment the new owner's time starts
+  again. The median covers only answered leads, so it is always shown with "x of y leads".
+- **No first contact**: open leads on which the present owner has recorded nothing since receiving them. **Stagnant**:
+  open leads without anything recorded by the present owner for more than `STAGNANT_LEAD_DAYS` (7) calendar days,
+  counted from the assignment at the earliest. Unassigned leads belong to neither.
+- **Lost**: moved to Lost or Not Interested in the period and still there. Invalid is counted apart. Reasons are not
+  recorded.
 - **Conversion rate** on performance pages: of the leads assigned in the period, the share converted so far. Under
   "Leads received": of the leads received in the period.
 - **Overview pages**: the cards show the situation right now. Each chart names its own period.

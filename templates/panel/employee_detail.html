@@ -22,7 +22,7 @@
   <div><dt>Email</dt><dd>{{ person.email }}</dd></div><div><dt>Phone</dt><dd>{{ person.profile.phone|default:"–" }}</dd></div>
   <div><dt>Joined</dt><dd>{{ person.profile.joining_date|date:"d M Y"|default:"–" }}</dd></div><div><dt>Last sign-in</dt><dd>{{ person.last_login|date:"d M Y, g:i A"|default:"Never" }}</dd></div>
 </dl></div></section>
-<div class="page-head"><h2>Performance</h2><div class="actions">{% include "partials/period.html" with class="inline" %}</div></div>
+<div class="page-head"><h2>Performance</h2><div class="actions"><a class="btn btn-outline-secondary" data-keep-query href="{% url 'panel:productivity_person' person.pk %}"><i class="bi bi-speedometer2" aria-hidden="true"></i> Productivity</a>{% include "partials/period.html" with class="inline" %}</div></div>
 <div id="live" data-live="whole">
 {% include "partials/performance_metrics.html" %}
 <div class="metrics">

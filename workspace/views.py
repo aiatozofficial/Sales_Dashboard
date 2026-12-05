@@ -13,7 +13,7 @@ from audit.services import record
 from config.web import active_filter_chips, apply_sort, paginate, render_results
 from leads.forms import LeadFilterForm
 from leads.models import Lead, LeadStatus, Priority
-from reports import analytics, charts, metrics
+from reports import charts, metrics, productivity
 from reports.catalog import PERSONAL_DESCRIPTIONS, PERSONAL_REPORTS, REPORTS, Filters
 from reports.exporters import FORMATS, TooManyRows, export
 from reports.periods import PeriodForm, preset_period
@@ -141,7 +141,7 @@ def activity(request):
 
 @employee_required
 def performance(request):
-    return render(request, "workspace/performance.html", analytics.build(request, own=request.user))
+    return productivity.respond(request, "workspace/performance.html", request.user, own=True)
 
 
 @employee_required

@@ -28,7 +28,7 @@ class Update:
 def _planned():
     """Follow-ups planned or moved by somebody. Not those that came with an interaction or with a new owner of the lead."""
     previous = FollowUp.objects.filter(lead=OuterRef("lead"), pk__lt=OuterRef("pk")).order_by("-pk")
-    with_interaction = LeadActivity.objects.filter(lead=OuterRef("lead"), performed_by=OuterRef("created_by"), next_follow_up_at=OuterRef("due_at"))
+    with_interaction = LeadActivity.objects.of_lead_by(OuterRef("lead"), OuterRef("created_by")).filter(next_follow_up_at=OuterRef("due_at"))
     return (
         FollowUp.objects.annotate(replaced=Subquery(previous.values("status")[:1]))
         .filter(Q(replaced=None) | ~Q(replaced=FollowUp.Status.TRANSFERRED), ~Exists(with_interaction))

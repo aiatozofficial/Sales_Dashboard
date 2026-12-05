@@ -29,7 +29,7 @@ IMPORT_FIELDS = {
     "phone": ("Phone number", True, ["phone", "phone number", "mobile", "mobile number", "mobile no", "phone no", "contact", "contact number", "contact no", "whatsapp", "number"]),
     "email": ("Email", False, ["email", "email address", "e mail", "email id", "mail"]),
     "company_name": ("Company name", False, ["company", "company name", "organisation", "organization", "business", "business name", "firm"]),
-    "source": ("Lead source", False, ["source", "lead source", "channel", "campaign"]),
+    "source": ("Lead source", False, ["source", "lead source", "leadsource", "channel", "campaign"]),
     "city": ("City", False, ["city", "location", "town", "place"]),
     "product": ("Product or service", False, ["product", "service", "product or service", "product service", "requirement", "interested in"]),
     "priority": ("Priority", False, ["priority", "lead priority"]),

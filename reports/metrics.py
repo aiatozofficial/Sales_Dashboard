@@ -8,11 +8,17 @@ Definitions
   qualified           leads that moved to Qualified in the period, credited to the lead's owner
   converted           leads that moved to Converted in the period and are still Converted
   conversion_rate     of the leads assigned in the period, the share the employee has converted
+  connected_leads     different leads reached by phone (connections counts the calls)
+  lost                leads that moved to Lost or Not Interested in the period and are still there, credited to the owner
+  invalid             the same for Invalid
+  first response      from the assignment to the first interaction its present owner recorded, in clock hours;
+                      only leads still held, so after a reassignment the time of the new owner starts again
   pending / overdue / total_leads / active_leads
                       the situation right now; these don't depend on the period
 """
 from collections import defaultdict
 from datetime import timedelta
+from statistics import median
 
 from django.db.models import Count, Exists, F, Min, OuterRef, Q
 from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
@@ -26,6 +32,10 @@ IS_CALL = Q(activity_type=ActivityType.CALL)
 IS_CONNECTION = IS_CALL & Q(outcome__in=CONNECTED_CALL_OUTCOMES)
 BECAME_QUALIFIED = Q(new_status=LeadStatus.QUALIFIED)
 BECAME_CONVERTED = Q(new_status=LeadStatus.CONVERTED, lead__status=LeadStatus.CONVERTED)
+
+LOST_STATUSES = [LeadStatus.LOST, LeadStatus.NOT_INTERESTED]
+BECAME_LOST = Q(new_status__in=LOST_STATUSES, lead__status__in=LOST_STATUSES)
+BECAME_INVALID = Q(new_status=LeadStatus.INVALID, lead__status=LeadStatus.INVALID)
 
 COLUMNS = {
     "assigned": "Leads assigned", "total_leads": "Leads held now", "active_leads": "Active leads now",
@@ -47,6 +57,7 @@ def _activity_counts():
         "connections": Count("pk", filter=IS_CONNECTION),
         "interactions": Count("pk"),
         "contacted": Count("lead", distinct=True),
+        "connected_leads": Count("lead", distinct=True, filter=IS_CONNECTION),
     }
 
 
@@ -54,6 +65,8 @@ def _result_counts():
     return {
         "qualified": Count("lead", distinct=True, filter=BECAME_QUALIFIED),
         "converted": Count("lead", distinct=True, filter=BECAME_CONVERTED),
+        "lost": Count("lead", distinct=True, filter=BECAME_LOST),
+        "invalid": Count("lead", distinct=True, filter=BECAME_INVALID),
     }
 
 
@@ -89,7 +102,7 @@ def _finish(row):
 
 
 def _empty():
-    return dict.fromkeys([*COLUMNS, "cohort_converted"], 0)
+    return dict.fromkeys([*COLUMNS, "cohort_converted", "connected_leads", "lost", "invalid"], 0)
 
 
 def employee_metrics(period, employees=None):
@@ -218,6 +231,71 @@ def lead_sources(period):
     return sorted(rows, key=lambda row: (not row[0], -row[1], row[0]))
 
 
+# --- Employee productivity --------------------------------------------------
+
+
+def first_responses(period, employee=None):
+    """{owner: {median in seconds, responded, held}} of the leads assigned in the period and still held. None is the whole team."""
+    leads = Lead.objects.filter(assigned_to=employee) if employee else Lead.objects.filter(assigned_to__isnull=False)
+    times, held = defaultdict(list), defaultdict(int)
+    rows = leads.with_first_response().filter(period.q("held_since"), held_since__isnull=False).order_by()
+    for owner, since, first in rows.values_list("assigned_to", "held_since", "first_recorded"):
+        for key in (owner, None):
+            held[key] += 1
+            if first:
+                times[key].append((first - since).total_seconds())
+    return {key: {"median": median(times[key]) if times[key] else None, "responded": len(times[key]), "held": held[key]} for key in held}
+
+
+NO_RESPONSES = {"median": None, "responded": 0, "held": 0}
+
+
+def neglected_leads(employee):
+    """Right now: open leads without a first contact, and stagnant ones. A lead can be both."""
+    leads = Lead.objects.filter(assigned_to=employee)
+    return {"no_contact": leads.without_first_contact().count(), "stagnant": leads.stagnant().count()}
+
+
+def follow_up_history(period, employee=None):
+    """Every follow-up due in the period by its present state. The states add up to total.
+
+    A rescheduled follow-up leaves the completion rate, so those rescheduled only after their time are counted as well.
+    """
+    status = FollowUp.Status
+    counts = _due_in(period, employee).aggregate(
+        total=Count("pk"), not_due=Count("pk", filter=Q(status=status.PENDING, due_at__gte=timezone.now())),
+        **{name: Count("pk", filter=Q(status=name.upper())) for name in ("rescheduled", "transferred", "cancelled")},
+        rescheduled_late=Count("pk", filter=Q(status=status.RESCHEDULED, closed_at__gt=F("due_at"))), **_outcome_counts(),
+    )
+    return _with_rate(counts)
+
+
+MIN_INTERVALS = 5
+
+
+def interaction_interval(period, employee):
+    """Median time between one interaction and the next on the same day: {median in seconds or None, count}."""
+    times = [timezone.localtime(t) for t in _logged(period, employee).order_by("interaction_at").values_list("interaction_at", flat=True)]
+    gaps = [(b - a).total_seconds() for a, b in zip(times, times[1:]) if a.date() == b.date()]
+    return {"median": median(gaps) if len(gaps) >= MIN_INTERVALS else None, "count": len(gaps)}
+
+
+def conversion_by_source(period, employee=None):
+    """{source: {assigned, cohort_converted, conversion_rate}} of the leads assigned in the period. "" is not recorded."""
+    given = LeadAssignment.objects.filter(period.q("assigned_at"))
+    if employee:
+        given = given.filter(employee=employee)
+    rows = given.order_by().values("lead__source").annotate(**_assignment_counts(by_owner=True))
+    return {row["lead__source"]: {**row, "conversion_rate": percent(row["cohort_converted"], row["assigned"])} for row in rows}
+
+
+def records_began(employee):
+    """The first day on which something is known about an employee's work."""
+    first = LeadAssignment.objects.filter(employee=employee).aggregate(first=Min("assigned_at"))["first"]
+    days = [day for day in (first and timezone.localdate(first), first_activity_day(employee)) if day]
+    return min(days, default=None)
+
+
 # --- Trends ---------------------------------------------------------------
 
 TRUNCATE = {"day": TruncDate, "week": TruncWeek, "month": TruncMonth}
@@ -249,7 +327,8 @@ def automatic_unit(period):
 def trend(period, unit, employee=None, brief=False):
     """Activity per day, week or month, with empty buckets filled in. Oldest first. brief: only calls and results."""
     rows = defaultdict(lambda: dict.fromkeys(
-        ["assigned", "calls", "connections", "interactions", "contacted", "follow_ups_completed", "qualified", "converted"], 0
+        ["assigned", "calls", "connections", "interactions", "contacted", "follow_ups_completed", "qualified", "converted",
+         "connected_leads", "lost", "invalid"], 0
     ))
 
     def merge(queryset, date_field, annotations):

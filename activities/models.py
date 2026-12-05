@@ -2,7 +2,8 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import models
-from django.db.models import Q
+from django.db.models import BigIntegerField, Q
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from leads.models import LeadStatus
@@ -129,6 +130,16 @@ class FollowUp(models.Model):
         return self.status == self.Status.PENDING and timezone.localdate(self.due_at) == timezone.localdate()
 
 
+class LeadActivityQuerySet(models.QuerySet):
+    def of_lead_by(self, lead, person):
+        """One person's interactions with one lead, for subqueries.
+
+        Coalesce keeps the database from looking up all interactions of the person, who can have thousands, instead of
+        the few of the lead.
+        """
+        return self.annotate(who=Coalesce("performed_by", 0, output_field=BigIntegerField())).filter(lead=lead, who=person)
+
+
 class LeadActivity(models.Model):
     """One customer interaction. Immutable: corrections are made by logging another activity."""
 
@@ -152,6 +163,8 @@ class LeadActivity(models.Model):
     completed_follow_up = models.OneToOneField(
         FollowUp, null=True, blank=True, on_delete=models.PROTECT, related_name="completing_activity"
     )
+
+    objects = LeadActivityQuerySet.as_manager()
 
     class Meta:
         ordering = ["-interaction_at", "-pk"]

@@ -15,7 +15,7 @@ from activities.models import OUTCOMES_BY_TYPE, ActivityType, FollowUp, LeadActi
 from audit.models import AuditLog
 from config.web import active_filter_chips, apply_sort, paginate, render_results
 from leads.models import CLOSED_STATUSES, STAGES, Lead, LeadStatus
-from reports import analytics, charts, metrics
+from reports import analytics, charts, metrics, productivity
 from reports.periods import PeriodForm, preset_period
 
 OVERVIEW_PERIODS = [("today", "Today"), ("7d", "Last 7 days"), ("30d", "Last 30 days"), ("month", "This month")]
@@ -145,6 +145,17 @@ def performance(request):
     return render(request, "panel/performance.html", analytics.build(request))
 
 
+@admin_required
+def productivity_team(request):
+    return render_results(request, "panel/productivity.html", productivity.team(request))
+
+
+@admin_required
+def productivity_person(request, pk):
+    person = get_object_or_404(User.objects.employees().select_related("profile"), pk=pk)
+    return productivity.respond(request, "panel/productivity_person.html", person)
+
+
 @super_admin_required
 def audit_log(request):
     entries = AuditLog.objects.select_related("actor")
@@ -199,5 +210,6 @@ def settings(request):
             "lockout_attempts": django_settings.LOGIN_MAX_FAILURES,
             "lockout_minutes": django_settings.LOGIN_LOCKOUT_SECONDS // 60,
             "time_zone": django_settings.TIME_ZONE,
+            "stagnant_days": django_settings.STAGNANT_LEAD_DAYS,
         },
     })

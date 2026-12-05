@@ -1,0 +1,65 @@
+{# One employee's productivity. Needs the context of reports/productivity.py. own: the employee is looking at it. #}
+{% load navigation %}
+<nav class="tabs" aria-label="Sections">{% for key, label in sections.items %}<a class="{% if key == section %}active{% endif %}" {% if key == section %}aria-current="page"{% endif %} href="{{ request.path }}{% querystring view=key show=None page=None %}">{{ label }}</a>{% endfor %}</nav>
+<form class="filters my-3" method="get" id="filters" data-auto-submit>
+  <input type="hidden" name="view" value="{{ section }}">
+  {% include "partials/filter.html" with field=form.period %}{% include "partials/filter.html" with field=form.start custom=True %}{% include "partials/filter.html" with field=form.end custom=True %}
+</form>
+{% if section == "activity" %}
+<div class="metrics">
+  {% include "partials/metric.html" with label="Calls attempted" value=m.calls %}
+  {% if m.calls %}{% include "partials/metric.html" with label="Successful connections" value=m.connections note=m.connect_rate|stringformat:"s%% of calls" %}{% else %}{% include "partials/metric.html" with label="Successful connections" value=m.connections note="No calls yet" %}{% endif %}
+  {% include "partials/metric.html" with label="Connected leads" value=m.connected_leads note="Reached by phone" %}
+  {% include "partials/metric.html" with label="Leads contacted" value=m.contacted note=m.interactions|stringformat:"d interactions" %}
+  {% if interval.median is None %}{% include "partials/metric.html" with label="Time between interactions" value="–" note="Too few on the same day" %}{% else %}{% include "partials/metric.html" with label="Time between interactions" value=interval.median|clock note="Median, same day" %}{% endif %}
+</div>
+<div class="charts">{% for chart in charts %}{% include "partials/chart.html" %}{% endfor %}</div>
+<p class="chart-note muted small">Time between interactions uses the times entered by the employee and needs at least {{ min_intervals }} intervals. It shows how often work was logged, not how long somebody worked.</p>
+{% elif section == "leads" %}
+<div class="metrics">
+  {% include "partials/metric.html" with label="Leads assigned" value=m.assigned note="In this period" %}
+  {% include "partials/metric.html" with label="Median first response" value=first.median|clock note=first|response_note %}
+  {% include "partials/metric.html" with label="Active leads" value=m.active_leads note="Right now" %}
+  {% include "partials/metric.html" with label="No first contact" value=neglected.no_contact alert=True note="Right now" %}
+  {% include "partials/metric.html" with label="Stagnant leads" value=neglected.stagnant alert=True note=stagnant_note %}
+</div>
+<section class="card mb-3" id="results">{% include "partials/productivity_leads.html" %}</section>
+<div class="charts">{% for chart in charts %}{% include "partials/chart.html" %}{% endfor %}</div>
+{% elif section == "followups" %}
+<div class="metrics">
+  {% include "partials/metric.html" with label="Scheduled" value=history.total note="Due in this period" %}
+  {% if history.rate is None %}{% include "partials/metric.html" with label="Completion rate" value="–" note="Nothing due yet" %}{% else %}{% include "partials/metric.html" with label="Completion rate" value=history.rate suffix="%" note=history|follow_up_note %}{% endif %}
+  {% include "partials/metric.html" with label="Pending" value=m.pending note="Right now, with overdue" %}
+  {% include "partials/metric.html" with label="Overdue" value=m.overdue alert=True note="Right now" %}
+</div>
+<div class="charts">{% for chart in charts %}{% include "partials/chart.html" %}{% endfor %}
+<section class="card"><div class="card-head"><h2>Scheduled in this period</h2><span class="muted small">By due date, as they stand now</span></div>
+<table class="table"><thead><tr><th>State</th><th class="num">Follow-ups</th></tr></thead><tbody>
+  <tr><td>Completed on time</td><td class="num">{{ history.on_time }}</td></tr><tr><td>Completed late</td><td class="num">{{ history.late }}</td></tr>
+  <tr><td>Overdue</td><td class="num {% if history.missed %}late{% endif %}">{{ history.missed }}</td></tr><tr><td>Pending, not due yet</td><td class="num">{{ history.not_due }}</td></tr>
+  <tr><td>Rescheduled{% if history.rescheduled_late %}<div class="muted small">{{ history.rescheduled_late }} after the due time had passed</div>{% endif %}</td><td class="num">{{ history.rescheduled }}</td></tr>
+  <tr><td>Moved to another employee</td><td class="num">{{ history.transferred }}</td></tr><tr><td>Cancelled</td><td class="num">{{ history.cancelled }}</td></tr>
+</tbody><tfoot><tr><td>All scheduled</td><td class="num">{{ history.total }}</td></tr></tfoot></table></section></div>
+<p class="chart-note muted small">The completion rate is the share of completed and overdue follow-ups that were completed. Rescheduled, moved and cancelled ones don't count in it.</p>
+{% elif section == "sales" %}
+<div class="metrics">
+  {% include "partials/metric.html" with label="Qualified leads" value=m.qualified %}
+  {% include "partials/metric.html" with label="Converted leads" value=m.converted %}
+  {% if m.assigned %}{% include "partials/metric.html" with label="Conversion rate" value=m.conversion_rate suffix="%" note=m|conversion_note %}{% else %}{% include "partials/metric.html" with label="Conversion rate" value="–" note="No leads assigned" %}{% endif %}
+  {% include "partials/metric.html" with label="Lost leads" value=m.lost note="Lost or not interested" %}
+  {% include "partials/metric.html" with label="Invalid leads" value=m.invalid %}
+</div>
+<div class="charts">{% for chart in charts %}{% include "partials/chart.html" %}{% endfor %}
+<section class="card"><div class="card-head"><h2>Conversion by source</h2><span class="muted small">Leads assigned in this period</span></div>
+{% if sources %}<table class="table"><thead><tr><th>Source</th><th class="num">{% if own %}Conversion{% else %}{{ person.get_short_name }}{% endif %}</th>{% if not own %}<th class="num">Whole team</th>{% endif %}</tr></thead><tbody>
+{% for s in sources %}<tr><td>{{ s.source|default:"Not recorded" }}</td><td class="num">{{ s.conversion_rate|share }}<div class="muted small">{{ s.cohort_converted }} of {{ s.assigned }}</div></td>{% if not own %}<td class="num">{{ s.team.conversion_rate|share }}<div class="muted small">{{ s.team.cohort_converted }} of {{ s.team.assigned }}</div></td>{% endif %}</tr>{% endfor %}
+</tbody></table>{% else %}<div class="empty"><i class="bi bi-diagram-3" aria-hidden="true"></i>No leads were assigned in this period.</div>{% endif %}</section></div>
+<p class="chart-note muted small">Qualified, converted, lost and invalid count by the day of the change. The conversion rate follows the leads assigned in the period, so recent leads have had less time. Reasons for losing a lead are not recorded.</p>
+{% else %}
+{% for chart in charts %}{% include "partials/chart.html" with class="tall mb-3" %}{% endfor %}
+<section class="card"><div class="card-head"><h2>Compared with the period before</h2></div>
+{% if comparison %}<div class="table-responsive"><table class="table periods"><thead><tr><th>Measure</th><th class="num">{{ period }}</th><th class="num">{{ comparison.earlier }}</th><th class="num">Difference</th></tr></thead><tbody>
+{% for r in comparison.rows %}<tr><td>{{ r.name }}</td><td class="num">{{ r.now }}</td><td class="num">{{ r.before }}</td><td class="num">{{ r.change }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<div class="empty"><i class="bi bi-calendar-range" aria-hidden="true"></i>{% if not began %}Nothing has been recorded yet.{% elif not period.start %}Choose a period with a start date to compare it with the one before.{% else %}There is no complete earlier period to compare with: records begin on {{ began|date:"j M Y" }}.{% endif %}</div>{% endif %}</section>
+{% if comparison %}<p class="chart-note muted small">Leads of the earlier period have had more time to be answered and converted, so their conversion rate tends to be higher.</p>{% endif %}
+{% endif %}

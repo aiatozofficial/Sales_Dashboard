@@ -161,6 +161,8 @@ PDF_FONT_PATH = os.environ.get("PDF_FONT_PATH", "")
 # Used so that "+91 98765 43210", "098765 43210" and "9876543210" count as the same number.
 DEFAULT_COUNTRY_CODE = os.environ.get("DEFAULT_COUNTRY_CODE", "91")
 NATIONAL_NUMBER_LENGTH = int(os.environ.get("NATIONAL_NUMBER_LENGTH", "10"))
+# An open lead is stagnant when its owner has recorded nothing on it for more than this many days.
+STAGNANT_LEAD_DAYS = int(os.environ.get("STAGNANT_LEAD_DAYS", "7"))
 
 LOGGING = {
     "version": 1,
