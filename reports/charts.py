@@ -9,6 +9,7 @@ A chart holds its figures once and offers several views of them, so changing the
   table  = the same figures as text, with a total row; None is shown as a dash, because unknown is not zero
 """
 from datetime import timedelta
+from urllib.parse import quote
 
 from django.urls import reverse
 from django.utils import timezone
@@ -19,7 +20,7 @@ from leads.models import STAGES, LeadStatus
 from . import metrics
 from .periods import Period
 
-UNITS = {"day": "Daily", "week": "Weekly", "month": "Monthly"}
+UNITS = {"day": "Daily", "week": "Weekly", "month": "Monthly", "quarter": "Quarterly"}
 VIEWS = {  # key: (name, icon)
     "combo": ("Combined", "bar-chart-line"), "columns": ("Columns", "bar-chart"), "line": ("Line", "graph-up"), "area": ("Area", "graph-up-arrow"),
     "stacked": ("Stacked", "layers"), "bars": ("Bars", "bar-chart-steps"), "grouped": ("Grouped bars", "bar-chart-steps"),
@@ -27,6 +28,7 @@ VIEWS = {  # key: (name, icon)
 }
 CALLS = [("calls", "Calls attempted", "attempted"), ("connections", "Successful connections", "connected")]
 RESULTS = [("qualified", "Qualified leads", "qualified"), ("converted", "Converted leads", "converted")]
+LOSSES = [("lost", "Lost leads", "type-meeting"), ("invalid", "Invalid leads", "type-other")]
 OUTCOMES = [("on_time", "Completed on time", "ontime"), ("late", "Completed late", "late"), ("missed", "Overdue", "overdue")]
 STAGE_COLORS = {"NEW": "stage-new", "IN_PROGRESS": "stage-progress", "QUALIFIED": "stage-qualified", "CONVERTED": "stage-converted", "CLOSED": "stage-closed"}
 
@@ -68,9 +70,9 @@ def percent_text(value):
 def units_for(period, employee=None):
     """Only the groupings that make sense: no single column, and no more columns than a screen can show."""
     today = timezone.localdate()
-    start = period.start or metrics.first_activity_day(employee) or today
+    start = period.start or metrics.records_began(employee) or today
     days = (min(period.end or today, today) - start).days + 1
-    return [unit for unit, fits in (("day", days <= 124), ("week", days >= 8), ("month", days >= 32)) if fits]
+    return [unit for unit, fits in (("day", days <= 124), ("week", days >= 8), ("month", days >= 32), ("quarter", days >= 184)) if fits]
 
 
 def _time_labels(rows, period, unit):
@@ -83,7 +85,8 @@ def _time_labels(rows, period, unit):
         so_far = start <= today <= natural and (period.end is None or period.end >= today)
         whole = start == row["start"] and (end == natural or so_far)
         end = min(end, today) if so_far else end
-        labels.append(f"{start.day} {start:%b}" if unit != "month" else f"{start:%b}" if start.year == today.year else f"{start:%b %Y}")
+        year = "" if start.year == today.year else f" {start:%Y}"
+        labels.append({"month": f"{start:%b}{year}", "quarter": f"{row['start']:%b} to {natural:%b}{year}"}.get(unit, f"{start.day} {start:%b}"))
         if unit == "month" and whole:
             title = f"{start:%B %Y}"
         elif start == end:
@@ -95,23 +98,28 @@ def _time_labels(rows, period, unit):
 
 
 def _frames(period, employee, units, rows_for, measures, columns):
-    """One frame per unit. columns(rows) gives the table columns."""
-    frames = []
+    """One frame per unit. columns(rows) gives the table columns. Before the first record nothing is known: that is not zero."""
+    frames, began = [], metrics.records_began(employee)
     for unit in units:
         rows = rows_for(period, unit, employee)
         labels, titles = _time_labels(rows, period, unit)
+        unknown = sum(began is None or metrics.next_bucket(row["start"], unit) <= began for row in rows)
+
+        def known(values, unknown=unknown):
+            return [None] * unknown + values[unknown:]
+
         frames.append({
             "key": unit, "name": UNITS[unit], "labels": labels, "titles": titles,
-            "values": {key: [row[key] for row in rows] for key, _, _ in measures}, "rows": rows,
-            "table": table({"day": "Date", "week": "Week", "month": "Month"}[unit], titles[::-1], [(name, values[::-1]) for name, values in columns(rows)]),
+            "values": {key: known([row[key] for row in rows]) for key, _, _ in measures}, "rows": rows,
+            "table": table({"day": "Date", "week": "Week", "month": "Month", "quarter": "Quarter"}[unit], titles[::-1], [(name, known(values)[::-1]) for name, values in columns(rows)]),
         })
     return frames
 
 
-def _activity_rows(period, unit, employee, brief=False):
-    rows = metrics.trend(period, unit, employee, brief)
+def _activity_rows(period, unit, employee, only=None):
+    rows = metrics.trend(period, unit, employee, only)
     # Today joins the daily charts once something has been recorded: until then nothing is known about it.
-    if unit == "day" and len(rows) > 1 and rows[-1]["start"] == timezone.localdate() and not any(v for k, v in rows[-1].items() if k not in ("start", "label")):
+    if unit == "day" and len(rows) > 1 and rows[-1]["start"] == timezone.localdate() and not any(v for k, v in rows[-1].items() if k not in ("start", "label", "received")):
         rows.pop()
     for row in rows:
         row["share"] = metrics.percent(row["connections"], row["calls"])
@@ -148,8 +156,39 @@ def activity_charts(period, totals, employee=None):
         "conversions": chart("conversions", "Sales conversions", part(RESULTS, [5, 6, 7]), ["columns", "line", "area", "table"], hint=hint,
                              empty=not (totals["qualified"] or totals["converted"])),
         "team": chart("team", "Share of calls that connected", part(share, range(8)), ["line", "columns", "table"], hint=hint,
-                      suffix="%", empty=not any(totals[k] for k in ("calls", "interactions", "assigned", "follow_ups_completed"))),
+                      suffix="%", missing="no calls", empty=not any(totals[k] for k in ("calls", "interactions", "assigned", "follow_ups_completed"))),
     }
+
+
+def result_chart(period, totals, measures, title, employee=None, source=None, key="results", views=("columns", "line", "area", "table")):
+    """Leads received, or leads that moved to a result, over time."""
+    def rows_for(period, unit, employee):
+        return metrics.trend(period, unit, employee, only=[k for k, _, _ in measures], source=source)
+
+    frames = _frames(period, employee, units_for(period, employee), rows_for, measures, lambda rows: [(name, _column(rows, k)) for k, name, _ in measures])
+    for frame in frames:
+        del frame["rows"]
+        frame["table"]["totals"] = [totals[k] for k, _, _ in measures]
+    return chart(key, title, {"main": {"series": series(measures), "totals": {k: totals[k] for k, _, _ in measures}, "frames": frames}}, list(views),
+                 hint=str(period), empty=not any(totals[k] for k, _, _ in measures))
+
+
+def follow_up_rate_chart(period, employee=None):
+    """The completion rate by the time the follow-ups were due. Without any due there is no rate."""
+    measures, total = [("rate", "Follow-ups completed", "late")], metrics.follow_up_completion(period, employee)
+
+    def columns(rows):
+        return [("Due", [r["done"] + r["missed"] for r in rows]), ("Completed", _column(rows, "done")), ("Completion rate", _column(rows, "rate", percent_text))]
+
+    def rows_for(period, unit, employee):
+        return [row for row in metrics.follow_up_trend(period, unit, employee) if row["start"] <= timezone.localdate()]
+
+    frames = _frames(period, employee, units_for(period, employee), rows_for, measures, columns)
+    for frame in frames:
+        del frame["rows"]
+        frame["table"]["totals"] = [total["done"] + total["missed"], total["done"], percent_text(total["rate"])]
+    return chart("followups", "Follow-up completion rate", {"main": {"series": series(measures), "frames": frames}}, ["line", "columns", "table"],
+                 hint=str(period), suffix="%", missing="none due", empty=total["rate"] is None)
 
 
 # --- Follow-ups -----------------------------------------------------------------
@@ -234,14 +273,15 @@ def stages(counts):
     return [{"key": key, "name": name, "color": STAGE_COLORS[key], "count": sum(counts.get(code, 0) for code in codes)} for key, name, codes in STAGES]
 
 
-def lead_status_chart(leads, user, employee=None, by_employee=None, views=None, hint="Right now"):
-    """Where leads stand now. user: who is looking. employee: whose leads they are, if one person's."""
+def lead_status_chart(leads, user, employee=None, by_employee=None, views=None, hint="Right now", extra=None):
+    """Where leads stand now. user: who is looking. employee: whose leads they are, if one person's. extra: filters for the links."""
     found = metrics.status_counts(leads)
     counts = {}
     for (_, status), n in found.items():
         counts[status] = counts.get(status, 0) + n
     total = sum(counts.values())
-    only = {"employee": employee.pk} if employee and user.is_admin else {}
+    extra = {key: quote(str(value)) for key, value in (extra or {}).items()}
+    only = {**extra, **({"employee": employee.pk} if employee and user.is_admin else {})}
     color = {code: STAGE_COLORS[key] for key, _, codes in STAGES for code in codes}
     numbers = [counts.get(status.value, 0) for status in LeadStatus]
     names = [status.label for status in LeadStatus]
@@ -264,7 +304,7 @@ def lead_status_chart(leads, user, employee=None, by_employee=None, views=None, 
         data["people"] = {
             "series": [{"key": s["key"], "name": s["name"], "color": s["color"]} for s in groups], "totals": {s["key"]: s["count"] for s in groups},
             "frames": [{
-                "key": "all", "labels": [name for _, name in owners], "links": [lead_list(user, employee=pk or "none") for pk, _ in owners],
+                "key": "all", "labels": [name for _, name in owners], "links": [lead_list(user, employee=pk or "none", **extra) for pk, _ in owners],
                 "values": {key: [sum(found.get((pk, code), 0) for code in codes) for pk, _ in owners] for key, _, codes in STAGES},
             }],
         }
@@ -275,6 +315,17 @@ def lead_status_chart(leads, user, employee=None, by_employee=None, views=None, 
 def brief(made, period, *views):
     """The same chart for a small card: a short hint and only these views."""
     return {**made, "hint": period.label, "views": [view for view in made["views"] if view["key"] in views]}
+
+
+def rows_chart(key, title, names, measures, values, *, first, hint, links=None, colors=None, columns=None, totals=None, suffix="", views=("bars", "table")):
+    """One row per name. values: {measure: numbers}. columns: the table, if it shows more than the bars."""
+    shown = series(measures)
+    if colors:
+        shown[0] = {"key": measures[0][0], "name": measures[0][1], "colors": colors}
+    columns = columns or [(name, values[k]) for k, name, _ in measures]
+    made = {**table(first, names, columns, totals), **({"links": links} if links else {})}
+    frame = {"key": "all", "labels": names, "values": values, "table": made, **({"links": links} if links else {})}
+    return chart(key, title, {"main": {"series": shown, "frames": [frame]}}, list(views), hint=hint, suffix=suffix, empty=not any(v for numbers in values.values() for v in numbers))
 
 
 def funnel_chart(period):
@@ -318,6 +369,7 @@ COMPARE = {
     "converted": ("Converted leads", "converted", "qualified", False),
     "conversion_rate": ("Conversion rate", "converted", None, False),
     "follow_ups_completed": ("Follow-ups completed", "late", "overdue", False),
+    "follow_up_rate": ("Follow-up completion rate", "late", None, False),
     "overdue": ("Overdue follow-ups now", "overdue", "follow_ups_completed", True),
     "active_leads": ("Active leads now", "stage-progress", None, True),
 }
@@ -328,8 +380,10 @@ def employee_charts(rows, period):
     """One chart per measure, with the employees from highest to lowest. The table is part of the page."""
     result = []
     for key, (name, color, partner, now) in COMPARE.items():
-        percentage = key == "conversion_rate"
-        people = [row for row in rows if not percentage or row["assigned"]]  # without assigned leads there is no rate
+        percentage = key.endswith("_rate")
+        people = [row for row in rows if row.get(key) is not None]  # without assigned leads or due follow-ups there is no rate
+        if percentage and not people:
+            continue
         people = sorted(people, key=lambda row: (-row[key], str(row["employee"])))
         base = {"key": "all", "labels": [str(row["employee"]) for row in people], "links": [reverse("panel:employee_detail", args=[row["employee"].pk]) for row in people]}
 
@@ -370,7 +424,7 @@ def overview_card():
     for unit, start, hint in (("day", today - timedelta(days=14), "Last 14 days"), ("week", metrics.bucket_start(today, "week") - timedelta(weeks=7), "Last 8 weeks"),
                               ("month", month, "Last 6 months")):
         period = Period(max(start, first or start), today)
-        rows, totals = _activity_rows(period, unit, None, brief=True), metrics.activity_results(period)
+        rows, totals = _activity_rows(period, unit, None, only=["calls", "qualified"]), metrics.activity_results(period)
         labels, titles = _time_labels(rows, period, unit)
         for key, measures in (("calls", CALLS), ("conversions", RESULTS)):
             frames[key].append({

@@ -1,0 +1,22 @@
+{% extends "panel/base.html" %}
+{% block title %}Advanced Analytics: {{ section_name }}{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Advanced Analytics</h1><div class="actions"><div class="dropdown">
+  <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download" aria-hidden="true"></i> Download</button>
+  <ul class="dropdown-menu dropdown-menu-end">{% for d in downloads %}<li><a class="dropdown-item" data-unit-link href="{{ d.url }}">{{ d.title }}</a></li>{% endfor %}</ul>
+</div></div></div>
+<nav class="tabs" aria-label="Sections">{% for key, label in sections.items %}<a class="{% if key == section %}active{% endif %}" {% if key == section %}aria-current="page"{% endif %} data-group-link href="{{ request.path }}{% querystring view=key chart=None compare=None sort=None people=None %}">{{ label }}</a>{% endfor %}</nav>
+<form class="filters my-3" method="get" data-auto-submit>
+  <input type="hidden" name="view" value="{{ section }}"><input type="hidden" name="chart" value="{{ request.GET.chart }}"><input type="hidden" name="group" value="{{ request.GET.group }}"><input type="hidden" name="compare" value="{{ request.GET.compare }}">
+  {% if section == "employees" %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
+  {% include "partials/filter.html" with field=form.period %}{% include "partials/filter.html" with field=form.start custom=True %}{% include "partials/filter.html" with field=form.end custom=True %}
+  {% if with_employee %}<div><label class="form-label" for="employee">Employee</label><select class="form-select" id="employee" name="employee"><option value="">All employees</option>{% for e in employees %}<option value="{{ e.pk }}" {% if e == person %}selected{% endif %}>{{ e }}{% if not e.is_active %} (inactive){% endif %}</option>{% endfor %}</select></div>{% elif request.GET.employee %}<input type="hidden" name="employee" value="{{ request.GET.employee }}">{% endif %}
+  {% if sources %}<div><label class="form-label" for="source">Lead source</label><select class="form-select" id="source" name="source"><option value="">All sources</option>{% for value, label in sources %}<option value="{{ value }}" {% if value == source %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>{% elif request.GET.source %}<input type="hidden" name="source" value="{{ request.GET.source }}">{% endif %}
+  {% if section == "employees" %}<div><span class="form-label d-block" id="pick-label">Employees</span><details class="pick" data-wait><summary class="form-select" aria-describedby="pick-label">{% if wanted %}{{ wanted|length }} chosen{% else %}All employees{% endif %}</summary><fieldset><legend class="visually-hidden">Employees to compare</legend>
+    {% for e in employees %}<label><input class="form-check-input" type="checkbox" name="people" value="{{ e.pk }}" {% if e.pk in wanted %}checked{% endif %}> {{ e }}{% if not e.is_active %} (inactive){% endif %}</label>{% endfor %}
+    <button class="btn btn-sm btn-primary">Compare</button></fieldset></details></div>{% endif %}
+</form>
+{% include "partials/active_filters.html" %}
+{% include template %}
+{% endblock %}
+{% block scripts %}{% include "partials/chart_scripts.html" %}{% endblock %}

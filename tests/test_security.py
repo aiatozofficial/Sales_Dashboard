@@ -133,7 +133,7 @@ class PageTests(AppTestCase):
         self.ann.full_name = "</script><script>alert(2)</script>"
         self.ann.save()
         self.client.force_login(self.admin)
-        for name, query in (("panel:leads", {}), ("panel:dashboard", {}), ("panel:performance", {"view": "employees", "period": "all"}), ("panel:performance", {"view": "statuses"}), ("panel:employees", {})):
+        for name, query in (("panel:leads", {}), ("panel:dashboard", {}), ("panel:analytics", {"view": "employees", "period": "all"}), ("panel:analytics", {"view": "statuses"}), ("panel:employees", {})):
             page = self.client.get(reverse(name), query).content.decode()
             self.assertNotIn("<script>alert", page, name)
             self.assertNotIn("<img src=x", page, name)

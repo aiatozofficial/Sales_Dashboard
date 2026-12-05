@@ -7,6 +7,7 @@
   {% include "partials/filter.html" with field=form.q class="wide" %}
   {% include "partials/filter.html" with field=form.status %}
   {% include "partials/filter.html" with field=form.employee %}
+  {% for field in form.hidden_fields %}{% if field.value %}{{ field }}{% endif %}{% endfor %}
   {% include "partials/more_filters_button.html" %}
   {% include "partials/reset_filters.html" %}
   <div class="collapse more-filters" id="more-filters"><div>
@@ -15,6 +16,7 @@
     {% include "partials/filter.html" with field=form.created_from %}
     {% include "partials/filter.html" with field=form.created_to %}
     {% include "partials/filter.html" with field=form.batch %}
+    {% include "partials/filter.html" with field=form.attention %}
   </div></div>
 </form>
 <div class="card" id="results">{% partialdef results inline %}

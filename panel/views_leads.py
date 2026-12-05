@@ -44,10 +44,12 @@ def _lead_chips(request, form):
         ("status", "Status", status_labels.get(data.get("status"), "") if data.get("status") else ""),
         ("employee", "Owner", employee_labels.get(data.get("employee"), "") if data.get("employee") else ""),
         ("priority", "Priority", Priority(data["priority"]).label if data.get("priority") else ""),
-        ("source", "Source", data.get("source")),
+        ("source", "Source", dict(form.fields["source"].choices).get(data.get("source"), "") if data.get("source") else ""),
         ("created_from", "From", data.get("created_from")),
         ("created_to", "To", data.get("created_to")),
         ("batch", "Import", data.get("batch")),
+        ("attention", "Situation", dict(form.fields["attention"].choices).get(data.get("attention"), "") if data.get("attention") else ""),
+        ("became", "Moved to", form.became_label()),
     ])
 
 

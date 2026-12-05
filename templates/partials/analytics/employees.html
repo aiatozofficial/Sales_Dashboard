@@ -1,0 +1,13 @@
+{% load navigation %}
+{% include "partials/chart.html" with class="tall mb-3" own_table="partials/employee_comparison.html" %}
+<section class="card"><div class="card-head"><h2>Sources of the leads they were given</h2><span class="muted small">Assigned: {{ period }}</span></div>
+{% if mix.known %}<div class="table-responsive"><table class="table keep-first"><thead><tr><th>Employee</th><th class="num">Assigned</th>{% for name in mix.columns %}<th class="num">{{ name }}</th>{% endfor %}</tr></thead><tbody>
+{% for r in mix.rows %}<tr><td>{{ r.person }}</td><td class="num">{{ r.total }}</td>{% for n, part in r.parts %}<td class="num">{{ part|share }}<div class="muted small">{{ n }}</div></td>{% endfor %}</tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="empty"><i class="bi bi-diagram-3" aria-hidden="true"></i>{% if mix.rows %}No source is recorded for the leads assigned in this period.{% else %}No leads were assigned in this period.{% endif %}</div>{% endif %}
+<p class="chart-note muted small">Some sources convert better than others. An employee with more leads of a good source has a better chance, so read the conversion rate together with this table and the number of leads.</p></section>
+<details class="definitions"><summary>How these figures are counted</summary><dl>
+  <dt>Conversion</dt><dd>Of the leads assigned to the employee in the period, the share they have converted so far. This is not the conversion rate of a source.</dd>
+  <dt>First response</dt><dd>Median clock time from the assignment to the first interaction the employee recorded. Only leads they still hold, and only answered ones.</dd>
+  <dt>Completion of due ones</dt><dd>Of the follow-ups that fell due in the period, the share completed. Follow-ups done counts by the day of completion.</dd>
+  <dt>No overall ranking</dt><dd>There is no score. More calls alone don't make better work, and few leads make every rate unsteady.</dd>
+</dl></details>

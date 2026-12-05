@@ -11,6 +11,7 @@ urlpatterns = [
     path("activity/", views.activity, name="activity"),
     path("follow-ups/", views.follow_ups, name="follow_ups"),
     path("follow-ups/complete/", views.follow_up_complete, name="follow_up_complete"),
+    path("analytics/", views.advanced_analytics, name="analytics"),
     path("performance/", views.performance, name="performance"),
     path("productivity/", views.productivity_team, name="productivity"),
     path("productivity/<int:pk>/", views.productivity_person, name="productivity_person"),

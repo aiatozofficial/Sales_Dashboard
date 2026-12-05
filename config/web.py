@@ -52,6 +52,9 @@ def active_filter_chips(request, items):
         if name == "period":
             params.pop("start", None)
             params.pop("end", None)
+        if name == "became":
+            for part in ("since", "until", "credited"):
+                params.pop(part, None)
         chips.append({
             "name": name,
             "label": label,

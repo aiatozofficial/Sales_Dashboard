@@ -55,7 +55,7 @@ Sign-in failures are counted from the audit log, so the protection also works af
 | `accounts` | User model, roles, sign-in (`backends.py`, `throttle.py`), employee IDs, temporary passwords and setup links (`services.py`) |
 | `leads` | Leads, importing (`importing.py`), assignment and distribution (`services.py`) |
 | `activities` | Interactions and follow-ups (`services.py`), live team updates (`feed.py`) |
-| `reports` | Performance figures (`metrics.py`), analytics pages (`analytics.py`), chart data (`charts.py`), report list (`catalog.py`), Excel/CSV/PDF (`exporters.py`) |
+| `reports` | Performance figures (`metrics.py`), Advanced Analytics (`analytics.py`), the rules behind "What the records show" (`insights.py`), employee productivity (`productivity.py`), chart data (`charts.py`), report list (`catalog.py`), Excel/CSV/PDF (`exporters.py`) |
 | `audit` | Append-only audit log |
 | `panel` / `workspace` | Admin pages / employee pages |
 | `tests` | `python manage.py test tests` |
@@ -72,6 +72,19 @@ Rules worth keeping when extending it:
 - Lead lookups for users start from `Lead.objects.visible_to(user)`.
 - Ownership changes only in `leads/services.py`; status changes only in `activities.services.log_activity`.
 - Performance figures come only from `reports/metrics.py`.
+
+## Advanced Analytics
+
+`/manage/analytics/` (administrators only) has seven sections: Overview, Trends, Pipeline, Sources, Follow-ups, Employees
+and Lost leads. The former `/manage/performance/` address leads there with its filters. Every section ends with
+"How these figures are counted", and the figures open the leads or follow-ups behind them.
+
+- "What the records show" follows fixed rules, no guessing. A comparison needs at least 20 records on each side (10 pending
+  follow-ups for one employee), a difference of 10 points and one that is unlikely to be chance. The limits are at the top
+  of `reports/insights.py`.
+- Before the first record nothing is known: charts leave those days empty, and a period is compared with the one before only
+  if that one is complete.
+- The filters `attention`, `became`, `since`, `until` and `credited` of the lead list serve these links.
 
 ## How figures are defined
 
@@ -90,6 +103,11 @@ Rules worth keeping when extending it:
   recorded.
 - **Conversion rate** on performance pages: of the leads assigned in the period, the share converted so far. Under
   "Leads received": of the leads received in the period.
+- **Source conversion rate**: of the leads of a source received in the period, the share converted so far, whoever owns them.
+  It is not the employee conversion rate, which starts from assignments. Leads without a source are listed as "Not recorded".
+- **Share of closed leads won**: converted, divided by converted plus lost, by the day of the result.
+- **Age of open leads**: calendar days since the lead was received. **Time in each status**: median clock hours by the time of
+  recording, only for leads that left the status in the period, and only with at least 5 of them.
 - **Overview pages**: the cards show the situation right now. Each chart names its own period.
 - **Follow-up completion**: of the follow-ups due in the period up to now, the share completed. "On time" means on the
   due day or earlier. "Follow-ups completed" counts by the day of completion, so the two numbers can differ.

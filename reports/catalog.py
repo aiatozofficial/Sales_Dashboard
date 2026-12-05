@@ -7,13 +7,13 @@ from dataclasses import dataclass, field
 from itertools import islice
 
 from django import forms
-from django.db.models import Count, Max, Q
+from django.db.models import Count, Max, OuterRef, Q, Subquery
 from django.db.models.functions import TruncDate
 
 from accounts.forms import StyledFormMixin
 from accounts.models import User
 from activities.models import CONNECTED_CALL_OUTCOMES, ActivityType, FollowUp, LeadActivity, Outcome
-from leads.forms import source_choices
+from leads.forms import NO_SOURCE, source_choices
 from leads.models import Lead, LeadImportBatch, LeadImportRow, LeadStatus, Priority
 
 from . import metrics
@@ -47,7 +47,7 @@ class Filters:
         if "status" in used:
             parts.append(f"Status: {LeadStatus(self.status).label if self.status else 'all'}")
         if "source" in used:
-            parts.append(f"Source: {self.source or 'all'}")
+            parts.append(f"Source: {'not recorded' if self.source == NO_SOURCE else self.source or 'all'}")
         if "account" in used:
             parts.append(f"Accounts: {self.account or 'all'}")
         if "activity_type" in used:
@@ -125,6 +125,11 @@ def lead_export(leads, title="Leads", filter_summary=""):
     return Report(title, LEAD_COLUMNS, leads.select_related("assigned_to__profile").with_next_follow_up(), lead_row, filter_summary)
 
 
+def _source(filters):
+    """None for all sources, "" for leads without one."""
+    return None if not filters.source else "" if filters.source == NO_SOURCE else filters.source
+
+
 def _leads(filters):
     leads = Lead.objects.filter(filters.period.q("created_at"))
     owner = filters.scope or filters.employee
@@ -132,9 +137,7 @@ def _leads(filters):
         leads = leads.filter(assigned_to=owner)
     if filters.status:
         leads = leads.filter(status=filters.status)
-    if filters.source:
-        leads = leads.filter(source=filters.source)
-    return leads
+    return metrics.of_source(leads, _source(filters))
 
 
 def _lead_report(key, title, description, filters, narrow=lambda leads: leads):
@@ -179,6 +182,43 @@ def _source_counts(filters):
 @report("leads-by-source", "Leads", "Leads by source", "Volume and results of each lead source.", ("period", "employee"))
 def _by_source(filters):
     return ["Source", "Leads", "Assigned", "Qualified", "Converted", "Lost or invalid", "Conversion rate %"], _source_counts(filters), None
+
+
+def _minutes(seconds):
+    return None if seconds is None else round(seconds / 60)
+
+
+@report("source-quality", "Leads", "Source quality", "How far the leads of each source have come, and how fast they were answered.", ("period",))
+def _source_quality(filters):
+    return (
+        ["Source", "Leads received", "Qualified", "Qualified %", "Converted", "Conversion rate %", "Lost", "Invalid", "Leads answered", "Median first response (minutes)"],
+        [[r["source"] or "(none)", r["received"], r["qualified"], r["qualified_rate"], r["converted"], r["conversion_rate"], r["lost"], r["invalid"], r["responded"], _minutes(r["response"])]
+         for r in metrics.source_quality(filters.period)], None,
+    )
+
+
+@report("pipeline-times", "Leads", "Time in each status", "How long leads that left a status in the period had been in it.", ("period", "employee", "source"))
+def _pipeline_times(filters):
+    rows = metrics.stage_times(filters.period, filters.scope or filters.employee, _source(filters))
+    return ["Status", "Leads that left it", "Median hours in it"], [
+        [LeadStatus(r["status"]).label, r["count"], None if r["median"] is None else round(r["median"] / 3600, 1)] for r in rows], None
+
+
+@report("pipeline-stagnant", "Leads", "Stagnant leads", "Right now: open leads without a recorded interaction for longer than the limit.", ("employee", "source"))
+def _stagnant(filters):
+    return LEAD_COLUMNS, _leads(filters).stagnant().select_related("assigned_to__profile").with_next_follow_up(), lead_row
+
+
+@report("leads-lost-period", "Leads", "Leads lost in the period", "Leads that moved to Lost or Not Interested in the period. Reasons are not recorded.", ("period", "employee", "source"))
+def _lost_in_period(filters):
+    moves = metrics.of_source(metrics.moves("LOST", filters.period, filters.scope or filters.employee), _source(filters), "lead__source")
+    last = moves.filter(lead=OuterRef("lead")).order_by("-interaction_at", "-pk").values("pk")[:1]
+    return (
+        ["Lead ID", "Customer name", "Source", "Lost on", "Status before", "Status now", "Credited to", "Employee ID", "Remarks"],
+        moves.filter(pk=Subquery(last)).select_related("lead", "lead_owner__profile"),
+        lambda a: [a.lead.code, a.lead.customer_name, a.lead.source, a.interaction_at, a.get_previous_status_display(), a.lead.get_status_display(),
+                   a.lead_owner.full_name if a.lead_owner else "", a.lead_owner.staff_id if a.lead_owner else "", a.remarks],
+    )
 
 
 # --- Imports --------------------------------------------------------------
@@ -305,9 +345,9 @@ for _bucket, _title, _description, _filters in [
 
 @report("followups-by-employee", "Follow-ups", "Follow-ups by employee", "Completion record of each employee, for follow-ups due in the period.", ("period", "employee"))
 def _follow_ups_by_employee(filters):
-    rows = []
+    rows, found = [], metrics.follow_up_completion_by_employee(filters.period)
     for user in _people(filters):
-        done = metrics.follow_up_completion(filters.period, user)
+        done = found.get(user.pk, {"on_time": 0, "late": 0, "missed": 0, "rate": None})
         rows.append([user.profile.employee_id, user.full_name, done["on_time"], done["late"], done["missed"], done["rate"]])
     return ["Employee ID", "Employee", "Completed on the day", "Completed late", "Overdue", "Completion rate %"], rows, None
 
@@ -358,17 +398,30 @@ def _team(filters):
     return ["Measure", "Value"], [[label, totals[name]] for name, label in metrics.COLUMNS.items()], None
 
 
-for _unit, _title in [("day", "Daily performance"), ("week", "Weekly performance"), ("month", "Monthly performance")]:
+for _unit, _title in [("day", "Daily performance"), ("week", "Weekly performance"), ("month", "Monthly performance"), ("quarter", "Quarterly performance")]:
     def _trend(filters, unit=_unit):
         names = ["assigned", "calls", "connections", "interactions", "contacted", "follow_ups_completed", "qualified", "converted"]
-        rows = metrics.trend(filters.period, unit, filters.scope or filters.employee)
-        first = {"day": "Date", "week": "Week starting", "month": "Month"}[unit]
-        return [first, *(metrics.COLUMNS[name] for name in names)], [[r["label"], *(r[name] for name in names)] for r in rows], None
+        who = filters.scope or filters.employee
+        rows = metrics.trend(filters.period, unit, who)
+        first = {"day": "Date", "week": "Week starting", "month": "Month", "quarter": "Quarter"}[unit]
+        extra = {} if who else {"received": "Leads received"}  # leads come to the company, not to one employee
+        return ([first, *(metrics.COLUMNS[name] for name in names), *extra.values()], [[r["label"], *(r[name] for name in [*names, *extra])] for r in rows], None)
 
     report(f"performance-{_unit}", "Performance", _title, f"Results per {_unit}, for the team or one employee.", ("period", "employee"))(_trend)
 
 _metric_report("performance-conversion", "Performance", "Lead conversion", "Assigned, qualified and converted leads per employee.",
                ["assigned", "contacted", "qualified", "converted", "conversion_rate"])
+
+
+@report("employee-sources", "Performance", "Sources of the assigned leads", "How many leads of each source every employee was given in the period.", ("period", "employee", "account"))
+def _employee_sources(filters):
+    mix, rows = metrics.source_mix(filters.period), []
+    for user in _people(filters):
+        given = mix.get(user.pk, {})
+        total = sum(given.values())
+        rows += [[user.profile.employee_id, user.full_name, source or "(none)", n, metrics.percent(n, total)]
+                 for source, n in sorted(given.items(), key=lambda item: (not item[0], -item[1], item[0]))]
+    return ["Employee ID", "Employee", "Source", "Leads assigned", "Share of their leads %"], rows, None
 
 
 @report("performance-productivity", "Performance", "Activity productivity", "Output per day worked. A day counts when at least one interaction was logged.", ("period", "employee", "account"))
@@ -407,7 +460,7 @@ class ReportForm(PeriodForm):
 
     def __init__(self, data, *args, definition, **kwargs):
         super().__init__(data, *args, default="all", **kwargs)
-        self.fields["source"].choices = [("", "All sources"), *source_choices()]
+        self.fields["source"].choices = [("", "All sources"), *source_choices(), (NO_SOURCE, "Not recorded")]
         used = set(definition.filters)
         if "period" in used:
             used |= {"start", "end"}

@@ -1,0 +1,33 @@
+{% load navigation %}
+<h2 class="section-title">In this period <span class="muted small">{{ period }}</span></h2>
+<div class="metrics">
+  {% include "partials/metric.html" with label="Leads received" value=pipeline.received url=links.received %}
+  {% include "partials/metric.html" with label="Calls attempted" value=m.calls url=links.calls %}
+  {% if m.calls %}{% include "partials/metric.html" with label="Successful connections" value=m.connections note=m.connect_rate|stringformat:"s%% of calls" %}{% else %}{% include "partials/metric.html" with label="Successful connections" value=m.connections note="No calls yet" %}{% endif %}
+  {% include "partials/metric.html" with label="Qualified leads" value=m.qualified url=links.qualified %}
+  {% include "partials/metric.html" with label="Converted leads" value=m.converted url=links.converted %}
+  {% if m.assigned %}{% include "partials/metric.html" with label="Conversion rate" value=m.conversion_rate suffix="%" note=m|conversion_note %}{% else %}{% include "partials/metric.html" with label="Conversion rate" value="–" note="No leads assigned" %}{% endif %}
+  {% if completion.rate is None %}{% include "partials/metric.html" with label="Follow-up completion" value="–" note="Nothing due yet" %}{% else %}{% include "partials/metric.html" with label="Follow-up completion" value=completion.rate suffix="%" note=completion|follow_up_note %}{% endif %}
+</div>
+<h2 class="section-title">Right now <span class="muted small">Does not depend on the period</span></h2>
+<div class="metrics">
+  {% include "partials/metric.html" with label="Active pipeline" value=now.open note="Open leads" url=links.open %}
+  {% include "partials/metric.html" with label="Without an owner" value=now.unassigned url=links.unassigned %}
+  {% include "partials/metric.html" with label="No first contact" value=now.no_contact alert=True url=links.no_contact %}
+  {% include "partials/metric.html" with label="Stagnant leads" value=now.stagnant alert=True note=stagnant_note url=links.stagnant %}
+  {% include "partials/metric.html" with label="Pending follow-ups" value=m.pending note="Overdue ones included" url=links.pending %}
+  {% include "partials/metric.html" with label="Overdue follow-ups" value=m.overdue alert=True url=links.overdue %}
+</div>
+<section class="card mb-3"><div class="card-head"><h2>What the records show</h2></div>
+{% if insights.found %}<ul class="insights">{% for i in insights.found %}<li><i class="bi {% if i.good %}bi-arrow-up-right-circle good{% else %}bi-exclamation-circle warn{% endif %}" aria-hidden="true"></i><div><h3>{{ i.title }}</h3><p>{{ i.data }}</p><p class="muted small">{{ i.period }}</p></div><a class="btn btn-sm btn-outline-secondary" href="{{ i.link }}">{{ i.action }}</a></li>{% endfor %}</ul>
+{% else %}<div class="empty"><i class="bi bi-clipboard-data" aria-hidden="true"></i>Nothing stands out, or there are too few records for a fair comparison.</div>{% endif %}
+<p class="chart-note muted small">Comparisons appear only with at least {{ insights.min_cases }} records on each side ({{ insights.min_open }} pending follow-ups for one employee), a difference of {{ insights.min_points }} points or more, and one that is unlikely to be chance. They don't explain why.{% if not insights.before %} There is no complete earlier period to compare with yet.{% endif %}</p></section>
+<div class="charts">{% for chart in cards %}{% include "partials/chart.html" %}{% endfor %}</div>
+{% if pipeline.received %}<p class="muted small">Of the {{ pipeline.received }} lead{{ pipeline.received|pluralize }} received in this period, {{ pipeline.assigned }} {{ pipeline.assigned|pluralize:"has,have" }} an owner, {{ pipeline.in_follow_up }} {{ pipeline.in_follow_up|pluralize:"is,are" }} being followed up and {{ pipeline.converted }} ({{ pipeline.conversion_rate }}%) {{ pipeline.converted|pluralize:"has,have" }} been converted so far.</p>{% endif %}
+<details class="definitions"><summary>How these figures are counted</summary><dl>
+  <dt>Successful connections</dt><dd>Phone calls in which the customer was reached.</dd>
+  <dt>Qualified and converted</dt><dd>Leads that moved to this status in the period, by the day of the change. A conversion counts as long as the lead stays converted.</dd>
+  <dt>Conversion rate</dt><dd>Of the leads assigned in the period, the share converted so far. Recent leads have had less time.</dd>
+  <dt>Follow-up completion</dt><dd>Of the follow-ups that fell due in the period, the share completed.</dd>
+  <dt>No first contact, stagnant</dt><dd>Open leads on which the present owner has recorded nothing at all, or nothing for longer than the limit. A lead can be in both.</dd>
+</dl></details>

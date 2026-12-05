@@ -25,14 +25,14 @@
   const swatch = (c) => ({ labelColor: () => ({ backgroundColor: c, borderColor: c, borderRadius: 2 }) });
 
   /** Over time: combo, columns, line, area or stacked. */
-  function timeChart(view, data, frame, suffix) {
+  function timeChart(view, data, frame, suffix, missing = "nothing recorded") {
     const stacked = view === "stacked", count = frame.labels.length;
     // Columns of one group stay side by side, whatever the width of the chart
     const thickness = (width) => Math.max(2, Math.min(28, Math.floor(((width - 50) * 0.72) / (count * data.series.length))));
     const datasets = data.series.map((s, i) => {
       const c = color(s.color);
       if (view === "line" || view === "area" || (view === "combo" && i === 1)) {
-        return { type: "line", label: s.name, data: frame.values[s.key], order: 0, borderColor: c, backgroundColor: view === "area" ? `${c}2b` : c, fill: view === "area" ? "origin" : false,
+        return { type: "line", clip: 8, label: s.name, data: frame.values[s.key], order: 0, borderColor: c, backgroundColor: view === "area" ? `${c}2b` : c, fill: view === "area" ? "origin" : false,
           borderWidth: 2, tension: 0, spanGaps: false, pointRadius: count > 35 ? 0 : 3.5, pointHoverRadius: 5, pointHitRadius: 12, pointBackgroundColor: c, pointBorderColor: surface, pointBorderWidth: 1.5 };
       }
       return { type: "bar", label: s.name, data: frame.values[s.key], order: 1, backgroundColor: c, stack: stacked ? "all" : undefined, grouped: view !== "combo",
@@ -48,7 +48,7 @@
           scales: { x: { stacked, grid: { display: false }, border: { color: css("--line-strong") }, ticks: { maxRotation: 0, autoSkipPadding: 14, padding: 4 } }, y: values(suffix, stacked) },
           plugins: { legend: { display: false }, tooltip: { ...tooltip, callbacks: {
             title: (items) => frame.titles[items[0].dataIndex],
-            label: (x) => ` ${x.dataset.label}: ${x.raw === null ? "no calls" : number(x.raw) + suffix}`,
+            label: (x) => ` ${x.dataset.label}: ${x.raw === null ? missing : number(x.raw) + suffix}`,
             labelColor: (x) => swatch(color(data.series[x.datasetIndex].color)).labelColor(),
           } } },
         },
@@ -176,7 +176,7 @@
       if (view.key === "table") { body.replaceChildren(...(own ? [] : [tableBox(chart.title, frame.table)])); return; }
       const suffix = chart.suffix ?? "", canvas = node("canvas", { role: "img", "aria-label": `${chart.title}, ${view.name.toLowerCase()}.${chart.views.some((v) => v.key === "table") ? " Choose Table for the exact figures." : ""}` });
       const rows = ["bars", "grouped", "people"].includes(view.key), round = ["pie", "ring"].includes(view.key);
-      const made = round ? ringChart(view.key, data, frame) : rows ? rowChart(view.key, data, frame, suffix) : timeChart(view.key, data, frame, suffix);
+      const made = round ? ringChart(view.key, data, frame) : rows ? rowChart(view.key, data, frame, suffix) : timeChart(view.key, data, frame, suffix, chart.missing);
       if (round) body.replaceChildren(ringBox(view.key, data, frame, canvas));
       else {
         const box = node("div", { class: "chart-box" }, canvas);
@@ -199,7 +199,7 @@
         document.querySelectorAll(`form[data-auto-submit] [name=${name}]`).forEach((field) => { field.value = value; });
       }
       history.replaceState(history.state, "", address);
-      document.querySelectorAll("a[data-unit-link]").forEach((link) => { link.href = link.href.replace(/performance-(day|week|month)/, `performance-${chosen.unit}`); });
+      document.querySelectorAll("a[data-unit-link]").forEach((link) => { link.href = link.href.replace(/performance-(day|week|month|quarter)/, `performance-${chosen.unit}`); });
       document.querySelectorAll("a[data-group-link]").forEach((link) => { const url = new URL(link.href); url.searchParams.set("group", chosen.unit); link.href = url; });
     }
 

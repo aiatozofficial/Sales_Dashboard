@@ -1,0 +1,16 @@
+{% load navigation %}
+{% if total.received and not known %}<div class="notice"><i class="bi bi-info-circle" aria-hidden="true"></i><span><strong>No source is recorded for the {{ total.received }} lead{{ total.received|pluralize }} of this period.</strong> Sources can be compared once new leads are added or imported with one.</span></div>
+{% elif total.received != named %}<div class="notice"><i class="bi bi-info-circle" aria-hidden="true"></i><span>A source is recorded for <strong>{{ named }} of the {{ total.received }}</strong> leads of this period. The others are shown as Not recorded.</span></div>{% endif %}
+{% include "partials/chart.html" with class="tall mb-3" %}
+<section class="card"><div class="card-head"><h2>All sources</h2><span class="muted small">Leads received: {{ period }}</span></div>
+{% if rows %}<div class="table-responsive"><table class="table keep-first"><thead><tr><th>Source</th><th class="num">Received</th><th class="num">Qualified</th><th class="num">Converted</th><th class="num">Conversion rate</th><th class="num">Lost</th><th class="num">Invalid</th><th class="num">Median first response</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a class="fw-semibold" href="{{ r.url }}">{{ r.source|default:"Not recorded" }}</a></td><td class="num">{{ r.received }}</td><td class="num">{{ r.qualified }}<div class="muted small">{{ r.qualified_rate|share }}</div></td><td class="num">{{ r.converted }}</td><td class="num">{{ r.conversion_rate|share }}{% if r.received < min_rate %}<div class="muted small">Few leads</div>{% endif %}</td><td class="num">{{ r.lost }}</td><td class="num">{{ r.invalid }}</td><td class="num">{{ r.response|clock }}{% if r.responded %}<div class="muted small">{{ r.responded }} answered</div>{% endif %}</td></tr>{% endfor %}
+</tbody><tfoot><tr><td>All leads</td><td class="num">{{ total.received }}</td><td class="num">{{ total.qualified }}<div class="muted small">{{ total.qualified_rate|share }}</div></td><td class="num">{{ total.converted }}</td><td class="num">{{ total.conversion_rate|share }}</td><td class="num">{{ total.lost }}</td><td class="num">{{ total.invalid }}</td><td></td></tr></tfoot></table></div>
+{% else %}<div class="empty"><i class="bi bi-diagram-3" aria-hidden="true"></i>No leads were received in this period.</div>{% endif %}</section>
+<p class="chart-note muted small">The source with the most leads is not always the best one: compare the rates as well. The Quality chart leaves out sources with fewer than {{ min_rate }} leads{% if left_out %} ({{ left_out }} here){% endif %}.</p>
+<details class="definitions"><summary>How these figures are counted</summary><dl>
+  <dt>Conversion rate of a source</dt><dd>Of the leads received from it in the period, the share that is converted now. This is not the conversion rate of an employee, which follows the leads assigned in the period.</dd>
+  <dt>Qualified</dt><dd>Leads that have been Qualified at some moment, converted ones included.</dd>
+  <dt>First response</dt><dd>From the assignment to the first interaction recorded by the present owner, in clock hours. Only answered leads have one.</dd>
+  <dt>Not recorded</dt><dd>Leads without a source. Nothing is filled in afterwards.</dd>
+</dl></details>

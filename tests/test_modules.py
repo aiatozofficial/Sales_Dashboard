@@ -159,10 +159,10 @@ class AnalyticsTests(ModuleTestCase):
         self.log(three, self.bob)
 
     def test_sections_and_sorting(self):
-        self.assertEqual(self.open("panel:performance", view="nonsense").context["section"], "team")
-        self.assertEqual(self.open("panel:performance", view="trends").context["section"], "calls")  # an old address
+        self.assertEqual(self.open("panel:analytics", view="nonsense").context["section"], "overview")
+        self.assertEqual(self.open("panel:analytics", view="calls").context["section"], "trends")  # an old address
         for sort, names in (("", ["Ann", "Bob"]), ("calls", ["Bob", "Ann"]), ("password", ["Ann", "Bob"])):
-            response = self.open("panel:performance", view="employees", sort=sort)
+            response = self.open("panel:analytics", view="employees", sort=sort)
             self.assertEqual([row["employee"].full_name for row in response.context["rows"]], names)
 
     def test_conversion_rate_says_what_it_is_based_on(self):

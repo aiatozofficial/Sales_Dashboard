@@ -141,8 +141,15 @@ def follow_up_complete(request):
 
 
 @admin_required
+def advanced_analytics(request):
+    return render(request, "panel/analytics.html", analytics.build(request))
+
+
+@admin_required
 def performance(request):
-    return render(request, "panel/performance.html", analytics.build(request))
+    """The former address of the analytics."""
+    query = request.META.get("QUERY_STRING", "")
+    return redirect(reverse("panel:analytics") + (f"?{query}" if query else ""))
 
 
 @admin_required

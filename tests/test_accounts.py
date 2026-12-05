@@ -103,7 +103,7 @@ class EmployeeFormTests(AccountCase):
         self.assertEqual(AuditLog.objects.filter(action__startswith="account.").count(), 2)  # nothing changed, nothing logged
 
     def test_the_employee_id_is_shown_and_reported(self):
-        for name in ("panel:employees", "panel:performance"):
+        for name in ("panel:employees", "panel:analytics"):
             self.assertContains(self.client.get(reverse(name), {"view": "employees"}), "E-ANN")
         self.assertContains(self.client.get(reverse("panel:employee_detail", args=[self.ann.pk])), "E-ANN")
         for key in ("employees", "leads-assigned", "activity", "followups-all", "performance"):

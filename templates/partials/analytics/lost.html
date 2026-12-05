@@ -1,0 +1,18 @@
+{% load navigation %}
+<div class="metrics">
+  {% include "partials/metric.html" with label="Lost leads" value=results.lost url=links.lost %}
+  {% include "partials/metric.html" with label="Lost" value=lost_only note="Of these, by status" url=links.lost_only %}
+  {% include "partials/metric.html" with label="Not Interested" value=not_interested note="Of these, by status" url=links.not_interested %}
+  {% include "partials/metric.html" with label="Invalid" value=results.invalid note="Not among the lost" url=links.invalid %}
+  {% include "partials/metric.html" with label="Converted" value=results.converted note="To compare" url=links.converted %}
+  {% if closed %}{% include "partials/metric.html" with label="Share of closed leads won" value=won_share suffix="%" note=closed|stringformat:"d closed in this period" %}{% else %}{% include "partials/metric.html" with label="Share of closed leads won" value="–" note="None closed" %}{% endif %}
+</div>
+<div class="notice"><i class="bi bi-info-circle" aria-hidden="true"></i><span><strong>Reasons for losing a lead are not recorded.</strong> This page shows who lost leads, where they came from and at which point, but not why. Remarks are not read for reasons.</span></div>
+{% include "partials/chart.html" with class="tall mb-3" %}
+{% if unowned %}<p class="chart-note muted small">{{ unowned }} lost lead{{ unowned|pluralize }} had no owner at that moment and {{ unowned|pluralize:"is,are" }} not in the chart by employee.</p>{% endif %}
+<details class="definitions"><summary>How these figures are counted</summary><dl>
+  <dt>Lost leads</dt><dd>Leads that moved to Lost or Not Interested in the period and are still there, by the day of the change and credited to the owner at that moment.</dd>
+  <dt>Invalid</dt><dd>Wrong numbers and the like. They are counted apart, because there was nothing to win.</dd>
+  <dt>Share of closed leads won</dt><dd>Of the leads that were converted or lost in the period, the share converted.</dd>
+  <dt>Status before</dt><dd>The status from which the lead was lost. Many losses from New can mean that leads are given up early.</dd>
+</dl></details>

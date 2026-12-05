@@ -1,0 +1,13 @@
+{% include "partials/chart.html" with class="tall mb-3" %}
+<section class="card"><div class="card-head"><h2>Compared with the period before</h2></div>
+{% if comparison %}<div class="table-responsive"><table class="table periods"><thead><tr><th>Measure</th><th class="num">{{ period }}</th><th class="num">{{ comparison.earlier }}</th><th class="num">Difference</th></tr></thead><tbody>
+{% for r in comparison.rows %}<tr><td>{{ r.name }}</td><td class="num">{{ r.now }}</td><td class="num">{{ r.before }}</td><td class="num">{{ r.change }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<div class="empty"><i class="bi bi-calendar-range" aria-hidden="true"></i>{% if not began %}Nothing has been recorded yet.{% elif not period.start %}Choose a period with a start date to compare it with the one before.{% else %}There is no complete earlier period to compare with: records begin on {{ began|date:"j M Y" }}.{% endif %}</div>{% endif %}</section>
+{% if comparison %}<p class="chart-note muted small">Leads of the earlier period have had more time to be answered and converted, so their conversion rate tends to be higher.</p>{% endif %}
+<details class="definitions"><summary>How these figures are counted</summary><dl>
+  <dt>{% if person %}Leads assigned{% else %}Leads received{% endif %}</dt><dd>{% if person %}Leads given to {{ person }}, by the day of the assignment.{% else %}New leads, by the day they were added or imported.{% endif %}</dd>
+  <dt>Qualified and converted</dt><dd>By the day of the change, credited to the lead's owner at that moment.</dd>
+  <dt>Follow-up completion rate</dt><dd>By the day the follow-ups were due. Days without any have no rate, and the line has a gap there.</dd>
+  <dt>Before the first record</dt><dd>{% if began %}Records begin on {{ began|date:"j M Y" }}. {% endif %}Nothing is drawn for the time before, because it is unknown and not zero.</dd>
+  <dt>Weeks, months and quarters</dt><dd>Cut to the chosen period. Weeks start on Monday; quarters are calendar quarters.</dd>
+</dl></details>

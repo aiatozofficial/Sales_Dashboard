@@ -13,6 +13,9 @@ Definitions
   invalid             the same for Invalid
   first response      from the assignment to the first interaction its present owner recorded, in clock hours;
                       only leads still held, so after a reassignment the time of the new owner starts again
+  won share           of the leads closed as converted or lost in the period, the share converted. Unlike the conversion
+                      rate it doesn't depend on how much time recent leads have had, so two periods can be compared
+  by source           of the leads received in the period (conversion_rate above is about leads assigned)
   pending / overdue / total_leads / active_leads
                       the situation right now; these don't depend on the period
 """
@@ -21,12 +24,14 @@ from datetime import timedelta
 from statistics import median
 
 from django.db.models import Count, Exists, F, Min, OuterRef, Q
-from django.db.models.functions import TruncDate, TruncMonth, TruncWeek
+from django.db.models.functions import TruncDate, TruncMonth, TruncQuarter, TruncWeek
 from django.utils import timezone
 
 from accounts.models import User
 from activities.models import CONNECTED_CALL_OUTCOMES, OUTCOMES_BY_TYPE, ActivityType, FollowUp, LeadActivity
 from leads.models import CLOSED_STATUSES, Lead, LeadAssignment, LeadStatus
+
+from .periods import Period
 
 IS_CALL = Q(activity_type=ActivityType.CALL)
 IS_CONNECTION = IS_CALL & Q(outcome__in=CONNECTED_CALL_OUTCOMES)
@@ -289,31 +294,154 @@ def conversion_by_source(period, employee=None):
     return {row["lead__source"]: {**row, "conversion_rate": percent(row["cohort_converted"], row["assigned"])} for row in rows}
 
 
-def records_began(employee):
-    """The first day on which something is known about an employee's work."""
-    first = LeadAssignment.objects.filter(employee=employee).aggregate(first=Min("assigned_at"))["first"]
+def records_began(employee=None):
+    """The first day on which something is known about an employee's work, or about the company."""
+    if employee:
+        first = LeadAssignment.objects.filter(employee=employee).aggregate(first=Min("assigned_at"))["first"]
+    else:
+        first = Lead.objects.aggregate(first=Min("created_at"))["first"]
     days = [day for day in (first and timezone.localdate(first), first_activity_day(employee)) if day]
     return min(days, default=None)
 
 
+# --- Advanced analytics -------------------------------------------------------
+# source: None is every source, "" is leads without a recorded one
+
+
+def of_source(queryset, source, field="source"):
+    return queryset if source is None else queryset.filter(**{field: source})
+
+
+def moves(became, period, employee=None):
+    """The interactions behind one of these figures. employee: the owner at that moment."""
+    found = LeadActivity.objects.filter(period.q("interaction_at")).filter({
+        "QUALIFIED": BECAME_QUALIFIED, "CONVERTED": BECAME_CONVERTED, "LOST": BECAME_LOST, "INVALID": BECAME_INVALID}[became])
+    return found.filter(lead_owner=employee) if employee else found
+
+
+def results(period, employee=None, source=None):
+    """qualified, converted, lost and invalid in the period, credited to the owner at that moment."""
+    found = of_source(LeadActivity.objects.filter(period.q("interaction_at")), source, "lead__source")
+    return (found.filter(lead_owner=employee) if employee else found).aggregate(**_result_counts())
+
+
+def won_share(counts):
+    """Of the leads closed as converted or lost in the period, the share converted."""
+    return percent(counts["converted"], counts["converted"] + counts["lost"])
+
+
+def open_pipeline(leads):
+    """Right now: the open leads, and how many of them wait for something. A lead can be in several groups."""
+    pending = Exists(FollowUp.objects.pending().filter(lead=OuterRef("pk")))
+    counts = leads.open().aggregate(
+        open=Count("pk"), unassigned=Count("pk", filter=Q(assigned_to__isnull=True)), in_follow_up=Count("pk", filter=pending),
+        interested=Count("pk", filter=Q(status=LeadStatus.INTERESTED)), qualified=Count("pk", filter=Q(status=LeadStatus.QUALIFIED)),
+    )
+    return {**counts, "no_contact": leads.without_first_contact().count(), "stagnant": leads.stagnant().count()}
+
+
+AGES = [("Up to 7 days", 0, 7), ("8 to 30 days", 8, 30), ("31 to 60 days", 31, 60), ("61 to 90 days", 61, 90), ("Over 90 days", 91, None)]
+
+
+def lead_ages(leads):
+    """Open leads by the calendar days since they were received: [(name, period in which they were received, leads)]."""
+    today = timezone.localdate()
+    spans = [Period(None if most is None else today - timedelta(days=most), today - timedelta(days=least)) for _, least, most in AGES]
+    counts = leads.open().aggregate(**{f"n{i}": Count("pk", filter=span.q("created_at")) for i, span in enumerate(spans)})
+    return [(name, span, counts[f"n{i}"]) for i, ((name, _, _), span) in enumerate(zip(AGES, spans))]
+
+
+MIN_STAYS = 5
+
+
+def stage_times(period, employee=None, source=None):
+    """How long leads that left a status in the period had been in it: [{status, count, median in seconds or None}].
+
+    By the time of recording, in clock time. New starts when the lead was received. A lead still in a status has no
+    length of stay yet, so it isn't here. employee: the owner when the lead left.
+    """
+    changes = of_source(LeadActivity.objects.exclude(new_status=""), source, "lead__source")
+    left = changes.filter(period.q("recorded_at"))
+    if employee:
+        left = left.filter(lead_owner=employee)
+    wanted, stays, lead, since = set(left.order_by().values_list("pk", flat=True)), defaultdict(list), None, None
+    history = changes.filter(lead__in=left.order_by().values("lead")).order_by("lead", "recorded_at", "pk")
+    for pk, of, before, at, received in history.values_list("pk", "lead", "previous_status", "recorded_at", "lead__created_at").iterator():
+        if of != lead:
+            lead, since = of, received if before == LeadStatus.NEW else None
+        if pk in wanted and since and at >= since:
+            stays[before].append((at - since).total_seconds())
+        since = at
+    return [{"status": status, "count": len(stays[status]), "median": median(stays[status]) if len(stays[status]) >= MIN_STAYS else None}
+            for status in LeadStatus if stays[status]]
+
+
+def source_quality(period):
+    """Leads received in the period by source: how many came, how far they have come, and how fast they were answered.
+
+    The first response covers leads that have an owner now. Sorted by name, with leads without a source last.
+    """
+    history = LeadActivity.objects.filter(lead=OuterRef("pk"))
+    leads = Lead.objects.filter(period.q("created_at"))
+    rows = {row["source"]: row for row in leads.order_by().values("source").annotate(
+        received=Count("pk"), converted=Count("pk", filter=Q(status=LeadStatus.CONVERTED)),
+        qualified=Count("pk", filter=Q(status=LeadStatus.CONVERTED) | Exists(history.filter(BECAME_QUALIFIED))),
+        lost=Count("pk", filter=Q(status__in=LOST_STATUSES)), invalid=Count("pk", filter=Q(status=LeadStatus.INVALID)),
+    )}
+    times = defaultdict(list)
+    for source, since, first in leads.with_first_response().filter(first_recorded__isnull=False).order_by().values_list("source", "held_since", "first_recorded"):
+        times[source].append((first - since).total_seconds())
+    for source, row in rows.items():
+        row.update(qualified_rate=percent(row["qualified"], row["received"]), conversion_rate=percent(row["converted"], row["received"]),
+                   responded=len(times[source]), response=median(times[source]) if times[source] else None)
+    return sorted(rows.values(), key=lambda row: (not row["source"], row["source"].lower()))
+
+
+def source_mix(period):
+    """{employee: {source: leads assigned in the period}}"""
+    mix = defaultdict(dict)
+    for who, source, n in LeadAssignment.objects.filter(period.q("assigned_at")).order_by().values_list("employee", "lead__source").annotate(Count("lead", distinct=True)):
+        mix[who][source] = n
+    return mix
+
+
+def open_follow_ups():
+    """Right now: {employee: {pending, overdue}}. Overdue ones are part of pending."""
+    rows = FollowUp.objects.pending().order_by().values("employee").annotate(pending=Count("pk"), overdue=Count("pk", filter=Q(due_at__lt=timezone.now())))
+    return {row["employee"]: row for row in rows}
+
+
+def losses(period, employee=None, source=None):
+    """Leads lost in the period: by the status they are in, the owner at that moment, the source and the status they were lost from."""
+    lost = of_source(moves("LOST", period, employee), source, "lead__source")
+    return {name: dict(lost.order_by().values_list(field).annotate(Count("lead", distinct=True)))
+            for name, field in (("status", "lead__status"), ("owner", "lead_owner"), ("source", "lead__source"), ("before", "previous_status"))}
+
+
 # --- Trends ---------------------------------------------------------------
 
-TRUNCATE = {"day": TruncDate, "week": TruncWeek, "month": TruncMonth}
+TRUNCATE = {"day": TruncDate, "week": TruncWeek, "month": TruncMonth, "quarter": TruncQuarter}
 
 
 def bucket_start(day, unit):
     if unit == "week":
         return day - timedelta(days=day.weekday())
+    if unit == "quarter":
+        return day.replace(month=day.month - (day.month - 1) % 3, day=1)
     return day.replace(day=1) if unit == "month" else day
 
 
 def next_bucket(day, unit):
+    if unit == "quarter":
+        return (day.replace(day=1) + timedelta(days=95)).replace(day=1)
     if unit == "month":
         return (day.replace(day=28) + timedelta(days=4)).replace(day=1)
     return day + timedelta(days=7 if unit == "week" else 1)
 
 
 def bucket_label(day, unit):
+    if unit == "quarter":
+        return f"{day:%b} to {next_bucket(day, unit) - timedelta(days=1):%b %Y}"
     return f"{day:%b %Y}" if unit == "month" else f"{day:%d %b %Y}"
 
 
@@ -324,14 +452,19 @@ def automatic_unit(period):
     return "day" if days <= 45 else "week" if days <= 200 else "month"
 
 
-def trend(period, unit, employee=None, brief=False):
-    """Activity per day, week or month, with empty buckets filled in. Oldest first. brief: only calls and results."""
+def trend(period, unit, employee=None, only=None, source=None):
+    """Activity per day, week, month or quarter, with empty buckets filled in. Oldest first. only: the figures that are needed, if not all.
+
+    received is for the whole company: an employee is given leads, so there it is assigned. source narrows only the results and received.
+    """
     rows = defaultdict(lambda: dict.fromkeys(
         ["assigned", "calls", "connections", "interactions", "contacted", "follow_ups_completed", "qualified", "converted",
-         "connected_leads", "lost", "invalid"], 0
+         "connected_leads", "lost", "invalid", "received"], 0
     ))
 
     def merge(queryset, date_field, annotations):
+        if only and not set(only) & set(annotations):
+            return
         found = queryset.filter(period.q(date_field)).order_by().annotate(bucket=TRUNCATE[unit](date_field))
         for row in found.values("bucket").annotate(**annotations):
             bucket = row.pop("bucket")
@@ -341,15 +474,16 @@ def trend(period, unit, employee=None, brief=False):
         return queryset.filter(**{field: employee}) if employee else queryset
 
     merge(owned(LeadActivity.objects, "performed_by"), "interaction_at", _activity_counts())
-    merge(owned(LeadActivity.objects, "lead_owner"), "interaction_at", _result_counts())
-    if not brief:
-        merge(owned(LeadAssignment.objects, "employee"), "assigned_at", {"assigned": Count("lead", distinct=True)})
-        merge(owned(FollowUp.objects.completed(), "employee"), "closed_at", {"follow_ups_completed": Count("pk")})
+    merge(of_source(owned(LeadActivity.objects, "lead_owner"), source, "lead__source"), "interaction_at", _result_counts())
+    if not employee:
+        merge(of_source(Lead.objects, source), "created_at", {"received": Count("pk")})
+    merge(owned(LeadAssignment.objects, "employee"), "assigned_at", {"assigned": Count("lead", distinct=True)})
+    merge(owned(FollowUp.objects.completed(), "employee"), "closed_at", {"follow_ups_completed": Count("pk")})
 
     if period.start is None and not rows:
         return []
     today = timezone.localdate()
-    first = bucket_start(period.start or min(rows), unit)
+    first = bucket_start(period.start or min([*rows, (only and records_began(employee)) or today]), unit)
     last = min(period.end or today, today)
     result, day = [], first
     while day <= last:
@@ -394,7 +528,7 @@ def follow_up_completion(period, employee=None):
 
 def follow_up_completion_by_employee(period):
     """The same for each employee: {employee pk: counts}."""
-    rows = _due_in(period).order_by().values("employee").annotate(**_outcome_counts())
+    rows = _due_in(period).order_by().values("employee").annotate(scheduled=Count("pk"), **_outcome_counts())
     return {row.pop("employee"): _with_rate(row) for row in rows}
 
 

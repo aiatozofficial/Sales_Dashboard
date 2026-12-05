@@ -1,10 +1,13 @@
 import re
 
 from django import forms
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 
 from accounts.forms import DateInput, StyledFormMixin
 from accounts.models import User
+from activities.models import FollowUp
+from reports import metrics
+from reports.periods import Period
 
 from .importing import IMPORT_FIELDS
 from .models import CLOSED_STATUSES, STAGES, Lead, LeadImportBatch, LeadStatus, Priority
@@ -28,6 +31,9 @@ def search_leads(leads, text):
 def source_choices():
     values = Lead.objects.exclude(source="").order_by("source").values_list("source", flat=True).distinct()
     return [(value, value) for value in values]
+
+
+NO_SOURCE = "__none__"  # the choice for leads without a recorded source
 
 
 class LeadForm(StyledFormMixin, forms.ModelForm):
@@ -68,16 +74,27 @@ class LeadFilterForm(StyledFormMixin, forms.Form):
         queryset=LeadImportBatch.objects.filter(status=LeadImportBatch.Status.COMPLETED),
         required=False, empty_label="Any", label="Import",
     )
+    attention = forms.ChoiceField(required=False, label="Situation", choices=[
+        ("", "Any"), ("no_contact", "No first contact"), ("stagnant", "Stagnant"), ("follow_up", "Follow-up scheduled"),
+    ])
+    # Behind the figures of the analytics: leads that moved to a status in a period, credited to their owner at that moment
+    became = forms.ChoiceField(required=False, widget=forms.HiddenInput, choices=[("", ""), ("QUALIFIED", "Qualified"), ("CONVERTED", "Converted"), ("LOST", "Lost or Not Interested"), ("INVALID", "Invalid")])
+    since = forms.DateField(required=False, widget=forms.HiddenInput)
+    until = forms.DateField(required=False, widget=forms.HiddenInput)
+    credited = forms.ModelChoiceField(queryset=User.objects.employees(), required=False, widget=forms.HiddenInput)
+
+    ADMIN_ONLY = ["source", "employee", "batch", "attention", "became", "since", "until", "credited"]
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
         self.user = user
         if user.is_admin:
-            self.fields["source"].choices = [("", "All sources"), *source_choices()]
+            self.fields["source"].choices = [("", "All sources"), *source_choices(), (NO_SOURCE, "Not recorded")]
             people = [(str(u.pk), str(u) + ("" if u.is_active else " (inactive)")) for u in User.objects.employees()]
             self.fields["employee"].choices = [("", "All employees"), ("none", "Unassigned"), *people]
         else:
-            del self.fields["source"], self.fields["employee"], self.fields["batch"]
+            for name in self.ADMIN_ONLY:
+                del self.fields[name]
 
     def apply(self, leads):
         self.is_valid()
@@ -88,9 +105,10 @@ class LeadFilterForm(StyledFormMixin, forms.Form):
             leads = leads.open()
         elif data.get("status"):
             leads = leads.filter(status__in=next((codes for key, _, codes in STAGES if key == data["status"]), [data["status"]]))
-        for name in ("priority", "source"):
-            if data.get(name):
-                leads = leads.filter(**{name: data[name]})
+        if data.get("priority"):
+            leads = leads.filter(priority=data["priority"])
+        if data.get("source"):
+            leads = leads.filter(source="" if data["source"] == NO_SOURCE else data["source"])
         if data.get("employee") == "none":
             leads = leads.unassigned()
         elif data.get("employee"):
@@ -101,7 +119,22 @@ class LeadFilterForm(StyledFormMixin, forms.Form):
             leads = leads.filter(created_at__date__lte=data["created_to"])
         if data.get("batch"):
             leads = leads.filter(import_batch=data["batch"])
+        if data.get("attention") == "follow_up":
+            leads = leads.open().filter(Exists(FollowUp.objects.pending().filter(lead=OuterRef("pk"))))
+        elif data.get("attention"):
+            leads = leads.stagnant() if data["attention"] == "stagnant" else leads.without_first_contact()
+        if data.get("became"):
+            moved = metrics.moves(data["became"], Period(data.get("since"), data.get("until")), data.get("credited"))
+            leads = leads.filter(pk__in=moved.order_by().values("lead"))
         return leads
+
+    def became_label(self):
+        """What the hidden fields ask for, as text for the filter chip."""
+        data = self.cleaned_data
+        if not data.get("became"):
+            return ""
+        parts = [dict(self.fields["became"].choices)[data["became"]], str(Period(data.get("since"), data.get("until"), "at any time"))]
+        return ", ".join(parts + ([f"credited to {data['credited']}"] if data.get("credited") else []))
 
     def tabs(self, leads):
         """Quick views by status and owner. The counts respect every other filter."""

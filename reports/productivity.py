@@ -129,23 +129,23 @@ def _difference(now, then, text):
     return ("+" if now > then else "−") + (f"{round(size, 1):g} points" if text is share else text(size))
 
 
-def _comparison(person, period, m):
-    """This period beside the one before it. None if records don't cover all of the earlier one: unknown is not zero."""
+def comparison(person, period, m):
+    """This period beside the one before it, for one person or (None) the team. None if records don't cover all of the earlier one: unknown is not zero."""
     earlier, began = period.previous(), metrics.records_began(person)
     if earlier is None or began is None or earlier.start < began:
         return None
 
     def figures(values, span):
-        first = metrics.first_responses(span, person).get(person.pk, metrics.NO_RESPONSES)
+        first = metrics.first_responses(span, person).get(person and person.pk, metrics.NO_RESPONSES)
         return {**values, "response": first["median"], "follow_up_rate": metrics.follow_up_completion(span, person)["rate"]}
 
-    now, then = figures(m, period), figures(metrics.one_employee_metrics(person, earlier), earlier)
+    now, then = figures(m, period), figures(metrics.one_employee_metrics(person, earlier) if person else metrics.team_metrics(earlier), earlier)
     rows = [{"name": name, "now": text(now[key]), "before": text(then[key]), "change": _difference(now[key], then[key], text)} for key, name, text in COMPARED]
     return {"rows": rows, "earlier": earlier}
 
 
 def _trends(request, person, period, m):
-    return {"unit": "week", "comparison": _comparison(person, period, m), "began": metrics.records_began(person), "charts": [charts.activity_charts(period, m, person)["team"]]}
+    return {"unit": "week", "comparison": comparison(person, period, m), "began": metrics.records_began(person), "charts": [charts.activity_charts(period, m, person)["team"]]}
 
 
 BUILD = {"activity": _activity, "leads": _leads, "followups": _follow_ups, "sales": _sales, "trends": _trends}

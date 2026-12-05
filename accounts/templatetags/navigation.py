@@ -27,7 +27,7 @@ ADMIN = [
     ("Team and results", [
         ("Employees", "people", "panel:employees", ("panel:employee", "panel:account_")),
         ("Employee productivity", "speedometer2", "panel:productivity", ("panel:productivity_",)),
-        ("Performance analytics", "graph-up", "panel:performance", ()),
+        ("Advanced Analytics", "graph-up", "panel:analytics", ()),
         ("Reports & downloads", "download", "panel:reports", ("panel:report",)),
     ]),
     ("System", [("Settings", "gear", "panel:settings", ("panel:administrator", "panel:audit_log"))]),

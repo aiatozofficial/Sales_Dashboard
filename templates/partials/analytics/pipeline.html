@@ -1,0 +1,31 @@
+{% load navigation %}
+<h2 class="section-title">Right now <span class="muted small">Does not depend on the period</span></h2>
+<div class="metrics">
+  {% include "partials/metric.html" with label="Open leads" value=now.open url=links.open %}
+  {% include "partials/metric.html" with label="Awaiting first contact" value=now.no_contact alert=True url=links.no_contact %}
+  {% include "partials/metric.html" with label="Follow-up scheduled" value=now.in_follow_up url=links.in_follow_up %}
+  {% include "partials/metric.html" with label="Interested" value=now.interested url=links.interested %}
+  {% include "partials/metric.html" with label="Qualified" value=now.qualified url=links.qualified %}
+  {% include "partials/metric.html" with label="Stagnant" value=now.stagnant alert=True note=stagnant_note url=links.stagnant %}
+</div>
+<h2 class="section-title">In this period <span class="muted small">{{ period }}</span></h2>
+<div class="metrics">
+  {% if person %}{% include "partials/metric.html" with label="Newly received" value=received note="Held by them now" url=links.received %}{% else %}{% include "partials/metric.html" with label="Newly received" value=received url=links.received %}{% endif %}
+  {% include "partials/metric.html" with label="Became qualified" value=results.qualified url=links.became_qualified %}
+  {% include "partials/metric.html" with label="Converted" value=results.converted url=links.converted %}
+  {% include "partials/metric.html" with label="Lost" value=results.lost note="Lost or Not Interested" url=links.lost %}
+</div>
+{% include "partials/chart.html" with class="tall mb-3" %}
+{% include "partials/chart.html" with chart=moves class="tall mb-3" %}
+<div class="charts">{% for chart in cards %}{% include "partials/chart.html" %}{% endfor %}
+<section class="card"><div class="card-head"><h2>Time in each status</h2><span class="muted small">Leads that left it: {{ period }}</span></div>
+{% if stays %}<table class="table"><thead><tr><th>Status</th><th class="num">Leads that left</th><th class="num">Median time in it</th></tr></thead><tbody>
+{% for s in stays %}<tr><td>{{ s.label }}</td><td class="num">{{ s.count }}</td><td class="num">{% if s.median is None %}<span class="muted">Too few</span>{% else %}{{ s.median|clock }}{% endif %}</td></tr>{% endfor %}</tbody></table>
+{% else %}<div class="empty"><i class="bi bi-hourglass" aria-hidden="true"></i>No lead changed its status in this period.</div>{% endif %}
+<p class="chart-note muted small">In clock hours, by the time of recording, with at least {{ min_stays }} leads. Leads still in a status are not included, so slow ones are missing until they move.</p></section></div>
+<details class="definitions"><summary>How these figures are counted</summary><dl>
+  <dt>Awaiting first contact</dt><dd>Open leads on which the present owner has recorded nothing since receiving them.</dd>
+  <dt>Follow-up scheduled</dt><dd>Open leads with a pending follow-up, late or not.</dd>
+  <dt>Became qualified, converted, lost</dt><dd>By the day of the change, credited to the lead's owner at that moment. A lead that was qualified and converted in the period is in both.</dd>
+  <dt>Age</dt><dd>Calendar days since the lead was received. Leads that are only in one group belong to one bar; every bar opens its leads.</dd>
+</dl></details>

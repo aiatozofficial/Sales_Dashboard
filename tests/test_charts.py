@@ -49,8 +49,8 @@ class ChartTests(AppTestCase):
                         self.assertEqual(len(frame["labels"]), len(frame["titles"]))
 
     def test_all_views_share_one_set_of_figures(self):
-        context = self.open(self.admin, "panel:performance", view="calls", period="90d")
-        chart = context["chart"]["charts"][0]
+        context = self.open(self.admin, "panel:analytics", view="calls", period="90d")
+        chart = next(one for one in context["chart"]["charts"] if one["key"] == context["chart"]["chosen"])
         self.assertEqual([view["key"] for view in chart["views"]], ["combo", "columns", "line", "area", "table"])
         self.assertEqual({view["data"] for view in chart["views"]}, {"main"})
         for frame in chart["data"]["main"]["frames"]:
@@ -69,7 +69,7 @@ class ChartTests(AppTestCase):
     def test_groupings_are_offered_only_where_they_make_sense(self):
         for name, units in (("today", ["day"]), ("7d", ["day"]), ("30d", ["day", "week"]), ("90d", ["day", "week", "month"])):
             self.assertEqual(charts.units_for(preset_period(name)), units)
-        self.assertEqual(charts.units_for(Period(date(2020, 1, 1), timezone.localdate())), ["week", "month"])
+        self.assertEqual(charts.units_for(Period(date(2020, 1, 1), timezone.localdate())), ["week", "month", "quarter"])
 
     def test_labels_say_which_days_are_included(self):
         period = Period(date(2026, 1, 7), date(2026, 2, 28))
@@ -91,7 +91,7 @@ class ChartTests(AppTestCase):
         self.assertTrue(everything and all(sum(f["values"]["on_time"]) == 2 for f in everything))
 
     def test_lead_statuses(self):
-        context = self.open(self.admin, "panel:performance", view="statuses")
+        context = self.open(self.admin, "panel:analytics", view="statuses")
         chart = context["chart"]["charts"][0]
         self.assertEqual([view["key"] for view in chart["views"]], ["bars", "pie", "ring", "people", "table"])
         self.assertEqual(sum(chart["data"]["main"]["frames"][0]["values"]["n"]), 4)
@@ -101,11 +101,11 @@ class ChartTests(AppTestCase):
             frame = chart["data"][part]["frames"][0]
             for i, link in enumerate(frame["links"]):
                 self.assertEqual(self.client.get(link).context["page"].paginator.count, sum(values[i] for values in frame["values"].values()), link)
-        one = self.open(self.admin, "panel:performance", view="statuses", employee=self.ann.pk)["chart"]["charts"][0]
+        one = self.open(self.admin, "panel:analytics", view="statuses", employee=self.ann.pk)["chart"]["charts"][0]
         self.assertEqual(([v["key"] for v in one["views"]], sum(one["data"]["main"]["frames"][0]["values"]["n"])), (["bars", "pie", "ring", "table"], 2))
 
     def test_employee_comparison(self):
-        chart = self.open(self.admin, "panel:performance", view="employees", period="90d", compare="connections", chart="grouped")["chart"]
+        chart = self.open(self.admin, "panel:analytics", view="employees", period="90d", compare="connections", chart="grouped")["chart"]
         self.assertEqual((chart["chosen"], chart["view"]), ("connections", "grouped"))
         made = {c["key"]: c for c in chart["charts"]}
         self.assertEqual((made["calls"]["data"]["main"]["frames"][0]["labels"], made["calls"]["data"]["main"]["frames"][0]["values"]["calls"]), (["Ann", "Bob"], [5, 1]))
@@ -143,8 +143,8 @@ class ChartTests(AppTestCase):
             type(lead).objects.filter(pk=lead.pk).update(source=f"S{number:02d}")
         frame = charts.source_chart(Period())["data"]["main"]["frames"][0]
         self.assertEqual((len(frame["labels"]), sum(frame["values"]["received"])), (9, 16))
-        for section in ("channels", "sources"):
-            self.assertEqual(self.open(self.admin, "panel:performance", view=section, period="90d")["section"], section)
+        for old, section in (("channels", "overview"), ("sources", "sources")):
+            self.assertEqual(self.open(self.admin, "panel:analytics", view=old, period="90d")["section"], section)
 
     def test_reports_leave_a_share_of_nothing_empty(self):
         self.make_employee("New")

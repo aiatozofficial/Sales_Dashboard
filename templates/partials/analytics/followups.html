@@ -1,0 +1,34 @@
+{% load navigation %}
+<h2 class="section-title">In this period <span class="muted small">By due date, {{ period }}</span></h2>
+<div class="metrics">
+  {% include "partials/metric.html" with label="Scheduled" value=history.total url=links.scheduled %}
+  {% include "partials/metric.html" with label="Completed" value=history.done url=links.completed %}
+  {% include "partials/metric.html" with label="On time" value=history.on_time note="On the due day or earlier" %}
+  {% include "partials/metric.html" with label="Late" value=history.late note="After the due day" %}
+  {% if history.rate is None %}{% include "partials/metric.html" with label="Completion rate" value="–" note="Nothing due yet" %}{% else %}{% include "partials/metric.html" with label="Completion rate" value=history.rate suffix="%" note=history|follow_up_note %}{% endif %}
+</div>
+<h2 class="section-title">Right now <span class="muted small">Does not depend on the period</span></h2>
+<div class="metrics two">
+  {% include "partials/metric.html" with label="Pending" value=open_now.pending note="Everything still to be done" url=links.pending %}
+  {% include "partials/metric.html" with label="Overdue" value=open_now.overdue alert=True note="The part of it whose time has passed" url=links.overdue %}
+</div>
+{% include "partials/chart.html" with class="tall mb-3" %}
+<div class="charts">{% for chart in cards %}{% include "partials/chart.html" %}{% endfor %}
+<section class="card"><div class="card-head"><h2>Scheduled in this period</h2><span class="muted small">As they stand now</span></div>
+<table class="table"><thead><tr><th>State</th><th class="num">Follow-ups</th></tr></thead><tbody>
+  <tr><td>Completed on time</td><td class="num">{{ history.on_time }}</td></tr><tr><td>Completed late</td><td class="num">{{ history.late }}</td></tr>
+  <tr><td>Overdue</td><td class="num {% if history.missed %}late{% endif %}">{{ history.missed }}</td></tr><tr><td>Pending, due later in this period</td><td class="num">{{ history.not_due }}</td></tr>
+  <tr><td>Rescheduled{% if history.rescheduled_late %}<div class="muted small">{{ history.rescheduled_late }} after the due time had passed</div>{% endif %}</td><td class="num">{{ history.rescheduled }}</td></tr>
+  <tr><td>Moved to another employee</td><td class="num">{{ history.transferred }}</td></tr><tr><td>Cancelled</td><td class="num">{{ history.cancelled }}</td></tr>
+</tbody><tfoot><tr><td>All scheduled</td><td class="num">{{ history.total }}</td></tr></tfoot></table></section></div>
+<section class="card"><div class="card-head"><h2>By employee</h2></div>
+<div class="table-responsive"><table class="table keep-first two-heads"><thead>
+<tr><td></td><th class="text-center" colspan="5" scope="colgroup">In this period</th><th class="text-center" colspan="2" scope="colgroup">Right now</th></tr>
+<tr><th>Employee</th><th class="num">Scheduled</th><th class="num">On time</th><th class="num">Late</th><th class="num">Overdue</th><th class="num">Completion rate</th><th class="num">Pending</th><th class="num">Overdue</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a class="fw-semibold" href="{% url 'panel:productivity_person' r.person.pk %}?view=followups">{{ r.person }}</a>{% if not r.person.is_active %}<div class="muted small">Inactive</div>{% endif %}</td><td class="num"><a href="{{ r.scheduled_url }}">{{ r.scheduled }}</a></td><td class="num">{{ r.on_time }}</td><td class="num">{{ r.late }}</td><td class="num">{{ r.missed }}</td><td class="num">{{ r.rate|share }}</td><td class="num"><a href="{{ r.pending_url }}">{{ r.pending }}</a></td><td class="num"><a class="{% if r.overdue %}late{% endif %}" href="{{ r.overdue_url }}">{{ r.overdue }}</a></td></tr>
+{% empty %}<tr><td colspan="8" class="muted">No employees yet.</td></tr>{% endfor %}</tbody></table></div></section>
+<details class="definitions"><summary>How these figures are counted</summary><dl>
+  <dt>Pending and overdue</dt><dd>Pending is every follow-up still to be done. Overdue is the part of it whose time has passed, so the two are not added together.</dd>
+  <dt>Completion rate</dt><dd>Of the follow-ups that fell due in the period, completed and overdue ones together, the share completed. Rescheduled, moved and cancelled ones don't count in it.</dd>
+  <dt>On time</dt><dd>Completed on the due day or earlier.</dd>
+</dl></details>

@@ -88,7 +88,7 @@
     const form = event.target.form;
     if (!form) return;
     if (event.target.name === "period") syncPeriod(form);
-    if (form.matches("[data-auto-submit]") && !(event.target.name === "period" && event.target.value === "custom")) {
+    if (form.matches("[data-auto-submit]") && !event.target.closest("[data-wait]") && !(event.target.name === "period" && event.target.value === "custom")) {
       const isDate = ["start", "end"].includes(event.target.name);
       if (!isDate || (form.elements.start.value && form.elements.end.value)) {
         place.stay = true;
