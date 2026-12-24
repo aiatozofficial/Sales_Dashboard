@@ -1,8 +1,30 @@
+# Secrets and settings of this computer
 .env
-.venv/
+.env.*
+!.env.example
+
+# Databases and backups
+*.sqlite3*
+*.sqlite
+*.db
+*.dump
+backups/
+
+# Customer and employee data: exports, imports and the Excel copy
+excel/
+import_batches/
+sqlite_data.json
+*.xlsx
+*.xls
+*.xlsm
+*.csv
+~$*
+
+# Python
+.venv*/
+venv/
+env/
 __pycache__/
 *.pyc
-db.sqlite3*
 staticfiles/
-backups/
-excel/
+*.log
