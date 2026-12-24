@@ -12,6 +12,7 @@
   {% include "partials/metric.html" with label="Pending" value=open_now.pending note="Everything still to be done" url=links.pending %}
   {% include "partials/metric.html" with label="Overdue" value=open_now.overdue alert=True note="The part of it whose time has passed" url=links.overdue %}
 </div>
+<h2 class="section-title">Schedule trends &amp; employee breakdown <span class="muted small">{{ period }}</span></h2>
 {% include "partials/chart.html" with class="tall mb-3" %}
 <div class="charts">{% for chart in cards %}{% include "partials/chart.html" %}{% endfor %}
 <section class="card"><div class="card-head"><h2>Scheduled in this period</h2><span class="muted small">As they stand now</span></div>

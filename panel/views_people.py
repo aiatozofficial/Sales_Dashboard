@@ -1,4 +1,5 @@
 from datetime import timedelta
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib import messages
@@ -15,7 +16,7 @@ from django.views.decorators.http import require_POST
 from accounts.forms import AdminAccountForm, EmployeeForm, NewAdminAccountForm, NewEmployeeForm, ResetPasswordForm
 from accounts.models import User
 from accounts.permissions import admin_required, super_admin_required
-from accounts.services import create_account, end_password, password_details, set_active, setup_link, update_account
+from accounts.services import create_account, end_password, password_details, set_active, setup_link, team_url, update_account
 from activities.models import LeadActivity
 from config.web import active_filter_chips, apply_sort, paginate, render_results
 from leads.models import CLOSED_STATUSES, Lead
@@ -57,11 +58,13 @@ def employees(request):
 
 def _sign_in_page(request, user, password="", created=False):
     """Show, once, what its owner needs to sign in: the temporary password, or the link to choose one. Neither is stored."""
+    login_url = team_url(request, reverse("login"))
     return render(request, "panel/sign_in_details.html", {
         "account": user, "password": password, "link": "" if password else setup_link(user, request), "created": created,
-        "login_url": request.build_absolute_uri(reverse("login")), "details": password_details(user),
+        "login_url": login_url, "details": password_details(user),
         "expires": timezone.now() + timedelta(seconds=settings.PASSWORD_RESET_TIMEOUT),
-        "only_here": request.get_host().rsplit(":", 1)[0] in ("localhost", "127.0.0.1", "[::1]"),
+        "only_here": urlsplit(login_url).hostname in ("localhost", "127.0.0.1", "::1"),
+        "network_urls": [f"http://{address}:{request.get_port()}" for address in settings.ALLOWED_HOSTS if address[:1].isdigit() and not address.startswith("127.")],
     })
 
 

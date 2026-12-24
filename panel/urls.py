@@ -49,6 +49,7 @@ urlpatterns = [
     path("imports/<int:pk>/errors/", views_leads.import_errors, name="import_errors"),
     # Reports
     path("reports/", views_reports.reports, name="reports"),
+    path("reports/excel-workbook/", views_reports.excel_workbook, name="report_excel_workbook"),
     path("reports/<slug:key>/", views_reports.report, name="report"),
     path("reports/<slug:key>/download/", views_reports.download, name="report_download"),
 ]

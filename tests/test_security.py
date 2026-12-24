@@ -35,6 +35,15 @@ class SignInAttemptTests(AppTestCase):
         AuditLog.objects.update(created_at=timezone.now() - timedelta(minutes=16))
         self.assertEqual(self.login("ann@x.test", "pw"), 302)
 
+    def test_a_deactivated_account_is_told_so_only_with_the_right_password(self):
+        self.ann.is_active = False
+        self.ann.save()
+        wrong = self.client.post(reverse("login"), {"username": "ann@x.test", "password": "wrong"})
+        self.assertNotContains(wrong, "deactivated")
+        right = self.client.post(reverse("login"), {"username": "e-ann", "password": "pw"})
+        self.assertContains(right, "This account has been deactivated")
+        self.assertNotIn("_auth_user_id", self.client.session)
+
     def test_unknown_names_behave_the_same(self):
         answers = [self.login("nobody@x.test") for _ in range(6)]
         self.assertEqual(answers, [200] * 5 + [429])
@@ -88,6 +97,43 @@ class PageTests(AppTestCase):
         client.force_login(self.admin)
         for name, args in (("account_reset", [self.ann.pk]), ("account_status", [self.ann.pk]), ("employee_create", []), ("lead_assign", []), ("distribution", []), ("import_upload", [])):
             self.assertEqual(client.post(reverse(f"panel:{name}", args=args)).status_code, 403, name)
+
+    def test_an_expired_sign_in_page_is_shown_again_ready_to_use(self):
+        client = Client(enforce_csrf_checks=True)
+        response = client.post(reverse("login"), {"username": "ann@x.test", "password": "pw", "next": "/my/"})
+        self.assertEqual(response.status_code, 403)
+        self.assertContains(response, "had expired", status_code=403)
+        self.assertContains(response, 'value="ann@x.test"', status_code=403)
+        self.assertContains(response, 'name="next" value="/my/"', status_code=403)
+        self.assertContains(response, "csrfmiddlewaretoken", status_code=403)
+        self.assertNotIn("_auth_user_id", client.session)
+        # with the fresh token of that page, signing in works
+        token = response.cookies["csrftoken"].value
+        response = client.post(reverse("login"), {"username": "ann@x.test", "password": "pw", "next": "/my/", "csrfmiddlewaretoken": token})
+        self.assertRedirects(response, "/my/", fetch_redirect_response=False)
+
+    def test_an_old_sign_in_page_sends_someone_already_signed_in_on(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.ann)
+        self.assertRedirects(client.post(reverse("login"), {"username": "ann@x.test", "password": "pw"}), reverse("home"), fetch_redirect_response=False)
+        self.assertRedirects(client.post(reverse("login"), {"next": "https://evil.example/"}), reverse("home"), fetch_redirect_response=False)
+
+    def test_sign_in_details_use_the_team_address(self):
+        self.client.force_login(self.admin)
+        data = {"password_method": "link"}
+        local = self.client.post(reverse("panel:account_reset", args=[self.ann.pk]), data, HTTP_HOST="127.0.0.1:8000")
+        self.assertTrue(local.context["link"].startswith("http://127.0.0.1:8000/welcome/"))
+        self.assertTrue(local.context["only_here"])
+        with override_settings(PUBLIC_URL="http://10.1.2.3:8000"):
+            team = self.client.post(reverse("panel:account_reset", args=[self.ann.pk]), data, HTTP_HOST="127.0.0.1:8000")
+        self.assertTrue(team.context["link"].startswith("http://10.1.2.3:8000/welcome/"))
+        self.assertEqual(team.context["login_url"], "http://10.1.2.3:8000/login/")
+        self.assertFalse(team.context["only_here"])
+
+    def test_other_expired_forms_say_so(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.admin)
+        self.assertContains(client.post(reverse("panel:account_status", args=[self.ann.pk])), "This page had expired", status_code=403)
 
     def test_changes_need_post(self):
         self.client.force_login(self.owner)

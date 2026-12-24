@@ -1,7 +1,9 @@
 from django.contrib import messages
 from django.contrib.auth import views as auth_views
+from django.contrib.auth.decorators import login_not_required
 from django.shortcuts import redirect, render
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
 
 from audit.services import record
 from leads.forms import search_leads
@@ -52,6 +54,23 @@ class LoginView(auth_views.LoginView):
     def form_invalid(self, form):
         throttle.record_failure(self.request, self.request.POST.get("username", ""))
         return super().form_invalid(form)
+
+
+@login_not_required
+def csrf_failure(request, reason=""):
+    """A form sent from a page that is no longer valid: signed in or out in another tab, or opened long ago.
+
+    Nothing has been changed. Instead of a dead end, the sign-in page is shown again, ready to use.
+    """
+    if request.path != reverse("login"):
+        return render(request, "403_csrf.html", status=403)
+    next_url = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(next_url, {request.get_host()}, require_https=request.is_secure()):
+        next_url = ""
+    if request.user.is_authenticated:  # already signed in, for example in another tab
+        return redirect(next_url or "home")
+    form = LoginForm(request, initial={"username": request.POST.get("username", "")[:254]})
+    return render(request, "accounts/login.html", {"form": form, "expired": True, "next": next_url}, status=403)
 
 
 class LogoutView(auth_views.LogoutView):

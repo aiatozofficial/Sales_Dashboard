@@ -1,4 +1,5 @@
 {% load navigation %}
+<h2 class="section-title">In this period <span class="muted small">{{ period }}</span></h2>
 <div class="metrics">
   {% include "partials/metric.html" with label="Lost leads" value=results.lost url=links.lost %}
   {% include "partials/metric.html" with label="Lost" value=lost_only note="Of these, by status" url=links.lost_only %}

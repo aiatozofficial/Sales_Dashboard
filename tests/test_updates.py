@@ -35,9 +35,10 @@ class UpdateTests(AppTestCase):
         self.assertEqual(after["unseen"], 1)
         self.assertEqual(employee.post(page, {"action": "follow_up", "due_at": f"{timezone.localtime(self.soon):%Y-%m-%dT%H:%M}", "remarks": "Call again"}).status_code, 302)
         self.assertEqual(self.state()["unseen"], 2)
-        overview = self.client.get(reverse("panel:dashboard"))
+        self.assertContains(self.client.get(reverse("panel:dashboard")), "data-updates")
+        updates_feed = self.client.get(reverse("panel:updates_list"))
         for text in ("Wants a quotation", "Phone Call: Connected", "Interested", "Follow-up scheduled", "Call again"):
-            self.assertContains(overview, text)
+            self.assertContains(updates_feed, text)
         self.assertContains(self.client.get(reverse("panel:activity")), "Wants a quotation")
         self.assertContains(self.client.get(reverse("panel:lead_detail", args=[self.lead.pk])), "Wants a quotation")
         self.assertContains(self.client.get(reverse("panel:employee_detail", args=[self.ann.pk])), "Wants a quotation")

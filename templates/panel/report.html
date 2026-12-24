@@ -3,10 +3,11 @@
 {% block title %}{{ definition.title }}{% endblock %}
 {% block crumb %}{{ definition.title }}{% endblock %}
 {% block content %}
-<div class="page-head"><h1>Reports &amp; downloads</h1><div class="actions d-lg-none"><button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#picker"><i class="bi bi-list-ul" aria-hidden="true"></i> Choose another report</button></div></div>
-<div class="report-centre">
+<div class="page-head"><h1>Reports &amp; downloads</h1><div class="actions">{% if user.is_super_admin %}<a class="btn btn-outline-secondary" href="{% url 'panel:report_excel_workbook' %}" title="All data in one workbook"><i class="bi bi-file-earmark-excel" aria-hidden="true"></i> Export / Download Excel</a>{% endif %}<button class="btn btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#picker"><i class="bi bi-list-ul" aria-hidden="true"></i> Choose another report</button><button class="btn btn-outline-secondary d-none d-lg-inline-flex" type="button" data-picker-toggle aria-expanded="true" aria-controls="picker"><i class="bi bi-layout-sidebar" aria-hidden="true"></i> <span data-picker-label>Close reports</span></button></div></div>
+<div class="report-centre" data-report-centre>
   <aside class="picker offcanvas-lg offcanvas-end" tabindex="-1" id="picker" aria-label="Reports">
     <div class="offcanvas-header d-lg-none"><h2 class="offcanvas-title">Choose a report</h2><button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#picker" aria-label="Close"></button></div><div class="offcanvas-body">
+    <div class="picker-top d-none d-lg-flex"><span>Reports</span><button type="button" class="btn-icon picker-close" data-picker-close aria-label="Close reports panel" title="Close reports panel"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
     <label class="visually-hidden" for="find-report">Find a report</label><input class="form-control" type="search" id="find-report" placeholder="Find a report" autocomplete="off">
     {% for key, label, reports in groups %}<details {% if key == definition.category %}open{% endif %}><summary>{{ label }}<span>{{ reports|length }}</span></summary>
       {% for r in reports %}<a class="{% if r.key == definition.key %}active{% endif %}" {% if r.key == definition.key %}aria-current="page"{% endif %} data-keep-query href="{% url 'panel:report' r.key %}" title="{{ r.description }}">{{ r.title }}</a>{% endfor %}</details>{% endfor %}

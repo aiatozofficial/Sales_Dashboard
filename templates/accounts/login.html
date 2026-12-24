@@ -8,6 +8,7 @@
     <h1 class="mb-1">Sign in</h1>
     <p class="muted small mb-4">Access your centralized sales workspace</p>
     {% include "partials/messages.html" %}
+    {% if expired %}<div class="alert alert-info" role="alert">This sign-in page had expired, so you weren't signed in. Enter your password again.</div>{% endif %}
     {% if locked %}<div class="alert alert-warning" role="alert">Too many failed attempts. Try again in 15 minutes.</div>{% endif %}
     <form method="post">{% csrf_token %}
       <input type="hidden" name="next" value="{{ next }}">
@@ -27,15 +28,6 @@
   </div></main>
   <div class="art">
     <svg viewBox="0 0 700 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g stroke-linecap="round" stroke-width="84"><path stroke="#0a9dd5" d="M152 990V690"/><path stroke="#ffd728" d="M284 990V580"/><path stroke="#f31e1f" d="M416 990V460"/><path stroke="#aee048" d="M548 990V320"/></g></svg>
-    <div class="art-copy">
-      <div class="art-badge">Sales Management Platform</div>
-      <h2>Every lead, interaction, and follow-up in one place.</h2>
-      <ul>
-        <li><i class="bi bi-diagram-3" aria-hidden="true"></i> Fair, workload-balanced lead distribution</li>
-        <li><i class="bi bi-telephone-check" aria-hidden="true"></i> Mandatory activity &amp; follow-up tracking</li>
-        <li><i class="bi bi-graph-up-arrow" aria-hidden="true"></i> Real-time team &amp; individual analytics</li>
-      </ul>
-    </div>
   </div>
 </div>
 {% endblock %}

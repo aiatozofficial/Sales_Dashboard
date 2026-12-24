@@ -156,7 +156,44 @@ class ChartTests(AppTestCase):
     def test_overview_card(self):
         card = charts.overview_card()
         self.assertEqual([c["name"] for c in card["charts"]], ["Calls", "Conversions"])
+        self.assertEqual([v["key"] for v in card["charts"][0]["views"]], ["combo", "line", "area", "table"])
+        self.assertEqual([v["key"] for v in card["charts"][1]["views"]], ["columns", "line", "area", "table"])
         for chart in card["charts"]:
             for frame in chart["data"]["main"]["frames"]:
-                for key, total in frame["totals"].items():
+                self.assertEqual(frame["table"]["labels"], frame["titles"][::-1])
+                self.assertEqual(frame["table"]["columns"][0]["values"], frame["values"][chart["data"]["main"]["series"][0]["key"]][::-1])
+                for idx, (key, total) in enumerate(frame["totals"].items()):
                     self.assertEqual(sum(frame["values"][key]), total, (frame["key"], key))
+                    self.assertEqual(frame["table"]["totals"][idx], total, (frame["key"], key))
+
+    def test_funnel_step_rates_and_views(self):
+        chart = charts.funnel_chart(Period())
+        self.assertEqual([v["key"] for v in chart["views"]], ["funnel", "bars", "table"])
+        frame = chart["data"]["main"]["frames"][0]
+        # 4 received -> 3 contacted (75%) -> 2 qualified (66.7% of 3) -> 1 converted (50% of 2)
+        self.assertEqual(frame["values"]["n"], [4, 3, 2, 1])
+        self.assertEqual(frame["steps"], [None, "75%", "66.7%", "50%"])
+        self.assertEqual(frame["dropoffs"], [None, 1, 1, 1])
+        self.assertEqual([c["name"] for c in frame["table"]["columns"]], ["Leads", "Of those received", "From previous step"])
+
+    def test_team_card_and_dashboard_views_include_table_mode(self):
+        period = preset_period("90d")
+        rows = [row for row in metrics.employee_metrics(period) if row["interactions"] or row["qualified"] or row["converted"]]
+        team = charts.team_card(rows, period, most=1)
+        first = team["charts"][0]
+        self.assertIn("table", [v["key"] for v in first["views"]])
+        table = first["data"]["main"]["frames"][0]["table"]
+        self.assertEqual(len(table["labels"]), 1)
+        self.assertEqual(len(table["links"]), 1)
+
+        admin_ctx = self.open(self.admin, "panel:dashboard")
+        for key in ("activity", "stages_chart", "follow_ups", "funnel", "team_chart"):
+            self.assertIn("table", [v["key"] for v in admin_ctx[key]["charts"][0]["views"]], key)
+
+        analytics_ctx = self.open(self.admin, "panel:analytics", view="overview")
+        for card in analytics_ctx["cards"]:
+            self.assertIn("table", [v["key"] for v in card["charts"][0]["views"]], card["charts"][0]["key"])
+
+        emp_ctx = self.open(self.ann, "workspace:dashboard")
+        for key in ("activity", "stages_chart"):
+            self.assertIn("table", [v["key"] for v in emp_ctx[key]["charts"][0]["views"]], key)

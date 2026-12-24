@@ -31,7 +31,7 @@ Username: {{ account.username }}{% endif %}{% if account.staff_id %}
 Employee ID: {{ account.staff_id }}{% endif %}</textarea>
   <button type="button" class="btn btn-outline-primary" data-copy="message"><i class="bi bi-copy" aria-hidden="true"></i> <span>Copy message</span></button>
   {% endif %}
-  {% if only_here %}<div class="alert alert-warning mt-4 mb-0">The address {{ request.get_host }} opens only on this computer. {{ account }} has to use this computer, until the application runs at an address the whole team can reach.</div>{% endif %}
+  {% if only_here %}<div class="alert alert-warning mt-4 mb-0"><div>The address {{ request.get_host }} opens only on this computer, so these details work for {{ account }} only here.{% if network_urls %} Open this application at {% for url in network_urls %}<a href="{{ url }}/">{{ url }}</a>{% if not forloop.last %} or {% endif %}{% endfor %} and reset the password there, or set PUBLIC_URL in .env, so they work on other computers in the office.{% else %} Set PUBLIC_URL in .env to an address the whole team can reach.{% endif %}</div></div>{% endif %}
   <div class="my-4 pt-3 border-top">{% include "partials/password_status.html" with person=account password=details %}</div>
   <a class="btn btn-outline-secondary" href="{% if account.is_employee %}{% url 'panel:employee_detail' account.pk %}{% else %}{% url 'panel:administrators' %}{% endif %}">Done</a>
   {% if created and account.is_employee %}<a class="btn btn-link" href="{% url 'panel:employee_create' %}">Add another employee</a>{% endif %}

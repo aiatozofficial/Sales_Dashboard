@@ -1,65 +1,219 @@
 {% extends "panel/base.html" %}
 {% load humanize navigation %}
-{% block title %}Overview{% endblock %}
+{% block title %}Sales Dashboard{% endblock %}
 {% block content %}
-{% url 'panel:leads' as leads_url %}{% url 'panel:follow_ups' as follow_url %}{% url 'panel:employees' as people_url %}{% url 'panel:performance' as analytics_url %}
-<div class="page-head">
+{% url 'panel:leads' as leads_url %}{% url 'panel:follow_ups' as follow_url %}{% url 'panel:employees' as people_url %}
+<div class="page-head dash-head">
   <div>
-    <h1>Overview</h1>
-    <span class="muted small">Live pipeline snapshot &amp; team results for {{ period_label|lower }}</span>
+    <h1>Sales Dashboard</h1>
+    <span id="overview-period-note" class="muted small">Sales performance and pipeline health at a glance · {{ period_label }}</span>
   </div>
   <div class="actions">
-    <div class="seg" role="group" aria-label="Overview period">
-      {% for key, label in period_choices %}
-      <a class="seg-link" href="{% url 'panel:dashboard' %}?period={{ key }}"{% if key == period_key %} aria-current="true"{% endif %}>{{ label }}</a>
-      {% endfor %}
+    <div id="overview-period-seg" class="dropdown">
+      <button type="button" class="btn period-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Select date range">
+        <i class="bi bi-calendar3" aria-hidden="true"></i>
+        <span>{{ period_label }}</span>
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end" role="menu" aria-label="Overview period">
+        {% for key, label in period_choices %}
+        <li><a class="dropdown-item{% if key == period_key %} active{% endif %}" href="{% url 'panel:dashboard' %}?period={{ key }}" hx-get="{% url 'panel:dashboard' %}?period={{ key }}" hx-target="#live" hx-select="#live" hx-swap="outerHTML" hx-select-oob="#overview-period-note,#overview-period-seg" hx-push-url="true"{% if key == period_key %} aria-current="true"{% endif %}>{{ label }}</a></li>
+        {% endfor %}
+      </ul>
     </div>
-    <a class="btn btn-outline-secondary" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload" aria-hidden="true"></i> Import leads</a>
     <a class="btn btn-primary" href="{% url 'panel:lead_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add lead</a>
+    <div class="dropdown">
+      <button type="button" class="btn btn-outline-secondary dash-more-btn" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More dashboard actions" title="More actions">
+        <i class="bi bi-three-dots" aria-hidden="true"></i>
+      </button>
+      <ul class="dropdown-menu dropdown-menu-end">
+        <li><a class="dropdown-item" href="{% url 'panel:import_upload' %}"><i class="bi bi-upload" aria-hidden="true"></i>Import leads</a></li>
+        <li><a class="dropdown-item" href="{% url 'panel:distribution' %}"><i class="bi bi-diagram-3" aria-hidden="true"></i>Distribute leads</a></li>
+        <li><hr class="dropdown-divider"></li>
+        <li><a class="dropdown-item" href="{% url 'panel:analytics' %}"><i class="bi bi-graph-up" aria-hidden="true"></i>Advanced Analytics</a></li>
+        <li><a class="dropdown-item" href="{% url 'panel:reports' %}"><i class="bi bi-download" aria-hidden="true"></i>Reports &amp; downloads</a></li>
+      </ul>
+    </div>
   </div>
 </div>
 
-<div id="live" data-live="whole">
-{% if waiting %}
-<div class="notice">
-  <i class="bi bi-inbox" aria-hidden="true"></i>
-  <span><strong>{{ waiting|intcomma }} open lead{{ waiting|pluralize }} waiting for an owner.</strong> Distribute them evenly among active employees.</span>
-  <a class="btn btn-sm btn-primary end" href="{% url 'panel:distribution' %}"><i class="bi bi-diagram-3" aria-hidden="true"></i> Distribute leads</a>
-</div>
-{% endif %}
+<div id="live" data-live="whole" class="dash-live">
+  {% if waiting %}
+  <div class="notice dash-notice">
+    <i class="bi bi-inbox" aria-hidden="true"></i>
+    <span><strong>{{ waiting|intcomma }} open lead{{ waiting|pluralize }} waiting for an owner.</strong> Distribute them evenly among active employees.</span>
+    <a class="btn btn-sm btn-outline-primary end" href="{% url 'panel:distribution' %}"><i class="bi bi-diagram-3" aria-hidden="true"></i> Distribute leads</a>
+  </div>
+  {% endif %}
 
-<div class="sums">
-  {% include "partials/summary_card.html" with label="Employees" value=employees icon="people" url=people_url note=active_employees|stringformat:"d active" %}
-  {% include "partials/summary_card.html" with label="Total leads" value=total_leads icon="person-lines-fill" url=leads_url %}
-  {% include "partials/summary_card.html" with label="Active leads" value=active_leads icon="activity" url=leads_url|add:"?status=OPEN" %}
-  {% include "partials/summary_card.html" with label="Converted leads" value=converted_leads icon="trophy" tone="lime" url=leads_url|add:"?status=CONVERTED" %}
-  {% include "partials/summary_card.html" with label="Pending follow-ups" value=pending icon="calendar-check" tone="yellow" url=follow_url|add:"?show=pending" note=today_due|stringformat:"d due today" %}
-  {% include "partials/summary_card.html" with label="Overdue follow-ups" value=overdue icon="exclamation-triangle" tone="red" url=follow_url|add:"?show=overdue" %}
-</div>
+  <div class="kpi-row" role="region" aria-label="Key performance metrics">
+    <a class="kpi-card" href="{{ people_url }}">
+      <span class="kpi-icon tone-blue"><i class="bi bi-people" aria-hidden="true"></i></span>
+      <div class="kpi-body">
+        <span class="kpi-label">Employees</span>
+        <b class="kpi-val">{{ active_employees|intcomma }}</b>
+        <span class="kpi-note">{{ employees|intcomma }} total</span>
+      </div>
+    </a>
+    <a class="kpi-card" href="{{ links.calls }}">
+      <span class="kpi-icon tone-sky"><i class="bi bi-telephone" aria-hidden="true"></i></span>
+      <div class="kpi-body">
+        <span class="kpi-label">Calls attempted</span>
+        <b class="kpi-val">{{ team.calls|intcomma }}</b>
+        <span class="kpi-note">{% if team.calls %}{{ team.connect_rate|default_if_none:"–" }}% connect rate{% else %}No calls yet{% endif %}</span>
+      </div>
+    </a>
+    <a class="kpi-card" href="{{ leads_url }}">
+      <span class="kpi-icon tone-teal"><i class="bi bi-person-lines-fill" aria-hidden="true"></i></span>
+      <div class="kpi-body">
+        <span class="kpi-label">Total leads</span>
+        <b class="kpi-val">{{ total_leads|intcomma }}</b>
+        <span class="kpi-note">{{ active_leads|intcomma }} in pipeline</span>
+      </div>
+    </a>
+    <a class="kpi-card" href="{{ links.activity }}">
+      <span class="kpi-icon tone-green"><i class="bi bi-chat-dots" aria-hidden="true"></i></span>
+      <div class="kpi-body">
+        <span class="kpi-label">Contacted</span>
+        <b class="kpi-val">{{ team.contacted|intcomma }}</b>
+        <span class="kpi-note">{{ team.interactions|intcomma }} interaction{{ team.interactions|pluralize }}</span>
+      </div>
+    </a>
+    <a class="kpi-card" href="{{ links.qualified }}">
+      <span class="kpi-icon tone-green"><i class="bi bi-bullseye" aria-hidden="true"></i></span>
+      <div class="kpi-body">
+        <span class="kpi-label">Qualified</span>
+        <b class="kpi-val">{{ team.qualified|intcomma }}</b>
+        <span class="kpi-note">{{ period_label }}</span>
+      </div>
+    </a>
+    <a class="kpi-card" href="{{ leads_url }}?status=CONVERTED">
+      <span class="kpi-icon tone-lime"><i class="bi bi-trophy" aria-hidden="true"></i></span>
+      <div class="kpi-body">
+        <span class="kpi-label">Converted</span>
+        <b class="kpi-val">{{ team.converted|intcomma }}</b>
+        <span class="kpi-note">{% if team.assigned %}{{ team.conversion_rate }}% conversion{% else %}No leads assigned{% endif %}</span>
+      </div>
+    </a>
+  </div>
 
-<div class="metrics">
-  {% include "partials/metric.html" with label="Calls attempted" value=team.calls note=period_label %}
-  {% if team.calls %}{% include "partials/metric.html" with label="Successful connections" value=team.connections note=team.connect_rate|stringformat:"s%% connect rate" %}{% else %}{% include "partials/metric.html" with label="Successful connections" value=team.connections note="No calls yet" %}{% endif %}
-  {% include "partials/metric.html" with label="Leads contacted" value=team.contacted note=team.interactions|stringformat:"d total interactions" %}
-  {% include "partials/metric.html" with label="Qualified leads" value=team.qualified note=period_label %}
-  {% if team.assigned %}{% include "partials/metric.html" with label="Conversion rate" value=team.conversion_rate suffix="%" note=team.assigned|stringformat:"d assigned" %}{% else %}{% include "partials/metric.html" with label="Conversion rate" value="–" note="No leads assigned" %}{% endif %}
-  {% include "partials/metric.html" with label="Unassigned open" value=waiting url=leads_url|add:"?employee=none&status=OPEN" note="Ready to distribute" %}
-</div>
+  <div class="dash-triggers-wrap" data-dash-picker>
+    <div class="dash-triggers" role="group" aria-label="Analytics sections">
+      <button type="button" class="dash-trigger" data-dash-toggle="funnel" aria-pressed="false" aria-expanded="false">
+        <span class="dash-trigger-icon tone-sky"><i class="bi bi-funnel" aria-hidden="true"></i></span>
+        <span class="dash-trigger-copy">
+          <strong>Sales funnel</strong>
+          <small>{{ funnel.charts.0.data.main.frames.0.values.n.0|intcomma }} received · {{ funnel.charts.0.data.main.frames.0.values.n.3|intcomma }} converted</small>
+        </span>
+        <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+      </button>
+      <button type="button" class="dash-trigger" data-dash-toggle="activity" aria-pressed="false" aria-expanded="false">
+        <span class="dash-trigger-icon tone-teal"><i class="bi bi-bar-chart-line" aria-hidden="true"></i></span>
+        <span class="dash-trigger-copy">
+          <strong>Call activity</strong>
+          <small>{{ activity.charts.0.data.main.frames.0.totals.calls|intcomma }} call{{ activity.charts.0.data.main.frames.0.totals.calls|pluralize }} · {{ activity.charts.0.data.main.frames.0.totals.connections|intcomma }} connected</small>
+        </span>
+        <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+      </button>
+      <button type="button" class="dash-trigger" data-dash-toggle="followups" aria-pressed="false" aria-expanded="false">
+        <span class="dash-trigger-icon {% if overdue %}tone-red{% else %}tone-blue{% endif %}"><i class="bi bi-calendar-check" aria-hidden="true"></i></span>
+        <span class="dash-trigger-copy">
+          <strong>Follow-ups</strong>
+          <small>{{ overdue|intcomma }} overdue · {{ today_due|intcomma }} due today</small>
+        </span>
+        <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+      </button>
+    </div>
+    <div class="dash-triggers-foot" data-dash-foot hidden>
+      <button type="button" class="btn btn-link btn-sm dash-clear-link" data-dash-clear>Hide open sections</button>
+    </div>
+  </div>
 
-<div class="overview">
-  {% include "partials/chart.html" with chart=activity class="w8" %}
-  <section class="card w4 feed-card">
-    <header class="card-head"><h2>Team updates</h2><span class="live-mark">Live</span><a class="end small" href="{% url 'panel:activity' %}">View all</a></header>
-    <div class="feed-scroll" tabindex="0" role="region" aria-label="Team updates">{% include "partials/updates.html" %}</div>
+  <div class="dash-mid" data-dash-mid hidden>
+    {% include "partials/chart.html" with chart=funnel class="dash-funnel" section_key="funnel" hidden=True %}
+    {% include "partials/chart.html" with chart=activity class="dash-activity" section_key="activity" hidden=True %}
+    <section class="card dash-followups" data-dash-section="followups" hidden>
+      <header class="card-head">
+        <h2>Follow-ups</h2>
+        <div class="dropdown end dash-period-menu">
+          <button type="button" class="btn btn-sm period-btn dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Follow-ups period">
+            <span>{{ period_label }}</span>
+          </button>
+          <ul class="dropdown-menu dropdown-menu-end" role="menu" aria-label="Follow-ups period">
+            {% for key, label in period_choices %}
+            <li><a class="dropdown-item{% if key == period_key %} active{% endif %}" href="{% url 'panel:dashboard' %}?period={{ key }}" hx-get="{% url 'panel:dashboard' %}?period={{ key }}" hx-target="#live" hx-select="#live" hx-swap="outerHTML" hx-select-oob="#overview-period-note,#overview-period-seg" hx-push-url="true"{% if key == period_key %} aria-current="true"{% endif %}>{{ label }}</a></li>
+            {% endfor %}
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item" href="{{ follow_url }}"><i class="bi bi-calendar-check" aria-hidden="true"></i>View all follow-ups</a></li>
+          </ul>
+        </div>
+      </header>
+      <div class="card-body fu-body">
+        <a class="fu-tile {% if overdue %}fu-overdue{% endif %}" href="{{ follow_url }}?show=overdue">
+          <span class="fu-icon"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></span>
+          <div class="fu-copy">
+            <b>{{ overdue|intcomma }}</b>
+            <span>Overdue follow-up{{ overdue|pluralize }}</span>
+          </div>
+        </a>
+        <a class="fu-tile fu-today" href="{{ follow_url }}?show=today">
+          <span class="fu-icon"><i class="bi bi-calendar3" aria-hidden="true"></i></span>
+          <div class="fu-copy">
+            <b>{{ today_due|intcomma }}</b>
+            <span>due today</span>
+          </div>
+        </a>
+        <div class="fu-meta muted small">
+          <a href="{{ follow_url }}?show=pending">{{ pending|intcomma }} pending total</a>
+          <span>{{ follow_ups.charts.0.data.main.ring.value }} completed</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="card dash-team">
+    <header class="card-head">
+      <div>
+        <h2>Team Performance</h2>
+        <span class="muted small">{{ period_label }}</span>
+      </div>
+      <a class="end small" href="{% url 'panel:analytics' %}?view=employees">Full breakdown <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+    </header>
+    {% if rows %}
+    <div class="table-responsive">
+      <table class="table team-table">
+        <thead>
+          <tr>
+            <th scope="col">Team Member</th>
+            <th scope="col" class="num">Calls</th>
+            <th scope="col" class="num">Contacted</th>
+            <th scope="col" class="num">Qualified</th>
+            <th scope="col" class="num">Converted</th>
+            <th scope="col" class="num">Conv. rate</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td>
+              <a class="person-cell" href="{% url 'panel:employee_detail' row.employee.pk %}">
+                <span class="avatar avatar-sm {{ row.employee.pk|avatar_tone }}" aria-hidden="true">{{ row.employee.initials }}</span>
+                <span>{{ row.employee.full_name }}</span>
+              </a>
+            </td>
+            <td class="num">{{ row.calls|intcomma }}</td>
+            <td class="num">{{ row.contacted|intcomma }}</td>
+            <td class="num">{{ row.qualified|intcomma }}</td>
+            <td class="num">{% if row.converted %}<span class="conv-chip">{{ row.converted|intcomma }}</span>{% else %}0{% endif %}</td>
+            <td class="num muted">{{ row.conversion_rate|share }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty empty-compact">No team activity recorded in {{ period_label|lower }}.</div>
+    {% endif %}
   </section>
-  {% include "partials/chart.html" with chart=stages_chart class="w4 third" %}
-  {% include "partials/chart.html" with chart=contact class="w4 third" %}
-  {% include "partials/chart.html" with chart=follow_ups class="w4 third last" %}
-  {% include "partials/chart.html" with chart=funnel class="w6" %}
-  {% include "partials/chart.html" with chart=outcomes class="w6" %}
-  {% include "partials/chart.html" with chart=team_chart class="w6" %}
-  {% include "partials/chart.html" with chart=sources class="w6" %}
-</div>
 </div>
 {% endblock %}
 {% block scripts %}{% include "partials/chart_scripts.html" %}{% endblock %}

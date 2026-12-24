@@ -1,3 +1,6 @@
+from datetime import timedelta
+from urllib.parse import urlencode
+
 from django.conf import settings as django_settings
 from django.db.models import Q
 from django.http import JsonResponse
@@ -48,6 +51,7 @@ def dashboard(request):
     rows.sort(key=lambda row: (-row["converted"], -row["qualified"], -row["calls"], row["employee"].full_name))
     follow_ups = FollowUp.objects.all()
     team = metrics.team_metrics(month)
+    since_until = {k: d.isoformat() for k, d in (("since", month.start), ("until", month.end)) if d}
     return render(request, "panel/dashboard.html", {
         "employees": User.objects.employees().count(),
         "active_employees": User.objects.employees().active().count(),
@@ -64,14 +68,16 @@ def dashboard(request):
         "period_key": period_key,
         "period_choices": OVERVIEW_PERIODS,
         "period_label": month.label,
+        "links": {
+            "calls": f"{reverse('panel:activity')}?{urlencode({'period': period_key, 'activity_type': 'CALL'})}",
+            "activity": f"{reverse('panel:activity')}?{urlencode({'period': period_key})}",
+            "qualified": f"{reverse('panel:leads')}?{urlencode({'became': 'QUALIFIED', **since_until})}",
+        },
         **_feed(12),
         "activity": charts.overview_card(),
-        "follow_ups": charts.card({**charts.follow_up_chart(month, over_time=False, views=["ring"]), "hint": month.label}),
-        "stages_chart": charts.card({**charts.lead_status_chart(Lead.objects.all(), request.user, views=[("pie", "stages"), ("bars", "main")]), "title": "Lead stages"}),
-        "contact": charts.card(charts.brief(charts.contact_chart(month), month, "pie", "bars")),
-        "outcomes": charts.card(charts.brief(charts.call_outcome_chart(month), month, "bars", "table")),
-        "funnel": charts.card({**charts.funnel_chart(month), "hint": f"Leads received: {month.label.lower()}"}),
-        "sources": charts.card({**charts.source_chart(month), "hint": month.label}),
+        "follow_ups": charts.card({**charts.follow_up_chart(month, over_time=False, views=["ring", "table"]), "hint": month.label}),
+        "stages_chart": charts.card({**charts.lead_status_chart(Lead.objects.all(), request.user, views=[("pie", "stages"), ("bars", "main"), "table"]), "title": "Lead stages"}),
+        "funnel": {**charts.card({**charts.funnel_chart(month), "hint": f"Leads received: {month.label.lower()}"}), "title_dropdown": True},
         "team_chart": charts.team_card(rows, month),
     })
 

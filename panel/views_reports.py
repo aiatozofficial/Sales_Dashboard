@@ -1,12 +1,15 @@
+import logging
+
 from django.conf import settings
 from django.contrib import messages
-from django.http import Http404
+from django.http import FileResponse, Http404
 from django.shortcuts import redirect
 from django.urls import reverse
 
-from accounts.permissions import admin_required
+from accounts.permissions import admin_required, super_admin_required
 from audit.services import record
 from config.web import render_results
+from reports import excel_sync
 from reports.catalog import CATEGORIES, REPORTS, ReportForm
 from reports.exporters import FORMATS, TooManyRows, display, export
 
@@ -60,3 +63,19 @@ def download(request, key):
     record(request.user, "report.downloaded", None, f"Downloaded “{definition.title}” ({file_format})",
            metadata={"filters": prepared.filter_summary}, request=request)
     return response
+
+
+@super_admin_required
+def excel_workbook(request):
+    """The whole database as one workbook. It contains the audit log, which only a Super Admin may read."""
+    try:
+        workbook = excel_sync.latest_workbook()
+    except Exception:
+        logging.getLogger("excel_sync").exception("The workbook could not be prepared for a download.")
+        messages.error(request, "The Excel workbook could not be prepared. Your data is safe; try again in a minute.")
+        return redirect("panel:reports")
+    record(request.user, "report.downloaded", None, "Downloaded the Excel workbook with all data", request=request)
+    return FileResponse(
+        workbook, as_attachment=True, filename=excel_sync.FILENAME,
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )

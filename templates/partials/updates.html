@@ -3,10 +3,10 @@
 {% if updates %}<ul class="feed">{% for u in updates %}<li data-update="{{ u.key }}">
   <span class="avatar avatar-sm {{ u.person.pk|avatar_tone }}" aria-hidden="true">{{ u.person.initials }}</span>
   <div class="clip-box">
-    <div><strong>{{ u.person }}</strong> <span class="muted">·</span> <a href="{% url 'panel:lead_detail' u.lead.pk %}">{{ u.lead.customer_name }}</a></div>
-    <div class="small"><i class="bi bi-{{ u.icon }}" aria-hidden="true"></i> {{ u.text }}{% if u.change %} <span class="badge-pill pill-brand">{{ u.change.0 }} <i class="bi bi-arrow-right" aria-hidden="true"></i><span class="visually-hidden">to</span> {{ u.change.1 }}</span>{% endif %}</div>
-    {% if u.detail %}<div class="muted small clip">{{ u.detail|truncatechars:110 }}</div>{% endif %}
-    {% if u.due_at %}<div class="muted small"><i class="bi bi-calendar-event" aria-hidden="true"></i> Next follow-up {{ u.due_at|date:"j M, g:i A" }}</div>{% endif %}
+    <div class="feed-title"><strong>{{ u.person }}</strong> <span class="muted">·</span> <a href="{% url 'panel:lead_detail' u.lead.pk %}">{{ u.lead.customer_name }}</a></div>
+    <div class="feed-meta small">{{ u.text }}{% if u.change %} <span class="feed-change">{{ u.change.0 }} <i class="bi bi-arrow-right" aria-hidden="true"></i><span class="visually-hidden">to</span> {{ u.change.1 }}</span>{% endif %}</div>
+    {% if u.detail %}<div class="muted small clip feed-detail">{{ u.detail|truncatechars:110 }}</div>{% endif %}
+    {% if u.due_at %}<div class="muted small feed-due">Next follow-up {{ u.due_at|date:"j M, g:i A" }}</div>{% endif %}
   </div>
   <time class="muted small nowrap" datetime="{{ u.at|date:'c' }}" title="{{ u.at|date:'d M Y, g:i A' }}">{% if u.at|date:"Ymd" == today %}{{ u.at|date:"g:i A" }}{% else %}{{ u.at|date:"j M" }}{% endif %}</time>
 </li>{% endfor %}</ul>

@@ -2,11 +2,11 @@
 {% load humanize navigation %}
 {% block title %}My overview{% endblock %}
 {% block content %}
-{% url 'workspace:leads' as leads_url %}{% url 'workspace:follow_ups' as follow_url %}{% url 'workspace:performance' as results_url %}
-<div class="page-head">
+{% url 'workspace:leads' as leads_url %}{% url 'workspace:follow_ups' as follow_url %}{% url 'workspace:performance' as results_url %}{% url 'workspace:activity' as activity_url %}
+<div class="page-head dash-head">
   <div>
     <h1>Hello, {{ user.get_short_name }}</h1>
-    <span class="muted small">Your daily queue, follow-ups, and 30-day sales momentum</span>
+    <span class="muted small">Today's follow-ups, new leads, and 30-day progress</span>
   </div>
   <div class="actions">
     <a class="btn btn-outline-secondary" href="{{ results_url }}"><i class="bi bi-graph-up" aria-hidden="true"></i> My performance</a>
@@ -14,51 +14,148 @@
   </div>
 </div>
 
-<div class="sums">
-  {% include "partials/summary_card.html" with label="My leads" value=held.total icon="person-lines-fill" url=leads_url note=m.active_leads|stringformat:"d active" %}
-  {% include "partials/summary_card.html" with label="Today's follow-ups" value=today_count icon="calendar-check" tone="yellow" url=follow_url|add:"?show=today" %}
-  {% include "partials/summary_card.html" with label="Overdue follow-ups" value=m.overdue icon="exclamation-triangle" tone="red" url=follow_url|add:"?show=overdue" %}
-  {% include "partials/summary_card.html" with label="Calls in 30 days" value=m.calls icon="telephone" url=results_url|add:"?view=calls" note=m.connections|stringformat:"d connected" %}
-  {% include "partials/summary_card.html" with label="Interested leads" value=held.by_status.INTERESTED icon="hand-thumbs-up" url=leads_url|add:"?status=INTERESTED" note=held.by_status.QUALIFIED|stringformat:"d qualified" %}
-  {% include "partials/summary_card.html" with label="Converted leads" value=held.by_status.CONVERTED icon="trophy" tone="lime" url=leads_url|add:"?status=CONVERTED" %}
+<h2 class="section-title">My snapshot <span class="muted small">Open workload &amp; 30-day calls</span></h2>
+<div class="kpi-row five mb-4">
+  <a class="kpi-card" href="{{ leads_url }}?status=OPEN">
+    <span class="kpi-icon tone-blue"><i class="bi bi-person-lines-fill" aria-hidden="true"></i></span>
+    <div class="kpi-body">
+      <span class="kpi-label">Active leads</span>
+      <b class="kpi-val">{{ m.active_leads|intcomma }}</b>
+      <span class="kpi-note">{{ held.total|intcomma }} total assigned</span>
+    </div>
+  </a>
+  <a class="kpi-card" href="{{ follow_url }}?show=today">
+    <span class="kpi-icon tone-yellow"><i class="bi bi-calendar-check" aria-hidden="true"></i></span>
+    <div class="kpi-body">
+      <span class="kpi-label">Today's follow-ups</span>
+      <b class="kpi-val">{{ today_count|intcomma }}</b>
+      <span class="kpi-note">Due today</span>
+    </div>
+  </a>
+  <a class="kpi-card" href="{{ follow_url }}?show=overdue">
+    <span class="kpi-icon {% if m.overdue %}tone-red{% else %}tone-sky{% endif %}"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i></span>
+    <div class="kpi-body">
+      <span class="kpi-label">Overdue follow-ups</span>
+      <b class="kpi-val">{{ m.overdue|intcomma }}</b>
+      <span class="kpi-note">{% if m.overdue %}Needs attention{% else %}All caught up{% endif %}</span>
+    </div>
+  </a>
+  <a class="kpi-card" href="{{ results_url }}?view=calls">
+    <span class="kpi-icon tone-sky"><i class="bi bi-telephone" aria-hidden="true"></i></span>
+    <div class="kpi-body">
+      <span class="kpi-label">Calls in 30 days</span>
+      <b class="kpi-val">{{ m.calls|intcomma }}</b>
+      <span class="kpi-note">{{ m.connections|intcomma }} connected</span>
+    </div>
+  </a>
+  <a class="kpi-card" href="{{ leads_url }}?status=CONVERTED">
+    <span class="kpi-icon tone-lime"><i class="bi bi-trophy" aria-hidden="true"></i></span>
+    <div class="kpi-body">
+      <span class="kpi-label">Converted leads</span>
+      <b class="kpi-val">{{ held.by_status.CONVERTED|default:0|intcomma }}</b>
+      <span class="kpi-note">Total won</span>
+    </div>
+  </a>
 </div>
 
-<div class="metrics">
-  {% if m.calls %}{% include "partials/metric.html" with label="Connection rate" value=m.connect_rate suffix="%" note="Last 30 days" %}{% else %}{% include "partials/metric.html" with label="Connection rate" value="–" note="No calls yet" %}{% endif %}
-  {% include "partials/metric.html" with label="Leads contacted" value=m.contacted note="Last 30 days" %}
-  {% include "partials/metric.html" with label="Qualified (30d)" value=m.qualified %}
-  {% include "partials/metric.html" with label="Follow-ups done" value=m.follow_ups_completed note=m.pending|stringformat:"d pending now" %}
-  {% if m.assigned %}{% include "partials/metric.html" with label="Conversion rate" value=m.conversion_rate suffix="%" note=m.assigned|stringformat:"d assigned (30d)" %}{% else %}{% include "partials/metric.html" with label="Conversion rate" value="–" note="No leads assigned (30d)" %}{% endif %}
+<h2 class="section-title">Today's work <span class="muted small">Priority follow-ups &amp; new leads</span></h2>
+<div class="dash-group mb-4" data-dash-group="work">
+  <div class="dash-triggers-wrap" data-dash-picker>
+    <div class="dash-triggers two" role="group" aria-label="Today's work sections">
+      <button type="button" class="dash-trigger" data-dash-toggle="due" aria-pressed="false" aria-expanded="false">
+        <span class="dash-trigger-icon {% if m.overdue %}tone-red{% else %}tone-yellow{% endif %}"><i class="bi bi-calendar-check" aria-hidden="true"></i></span>
+        <span class="dash-trigger-copy">
+          <strong>Follow-ups to do</strong>
+          <small>{{ due_count|intcomma }} due · {{ m.overdue|intcomma }} overdue · {{ today_count|intcomma }} today</small>
+        </span>
+        <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+      </button>
+      <button type="button" class="dash-trigger" data-dash-toggle="newleads" aria-pressed="false" aria-expanded="false">
+        <span class="dash-trigger-icon tone-sky"><i class="bi bi-telephone-outbound" aria-hidden="true"></i></span>
+        <span class="dash-trigger-copy">
+          <strong>New leads to call</strong>
+          <small>{{ held.by_status.NEW|default:0|intcomma }} waiting for first call</small>
+        </span>
+        <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+      </button>
+    </div>
+    <div class="dash-triggers-foot" data-dash-foot hidden>
+      <button type="button" class="btn btn-link btn-sm dash-clear-link" data-dash-clear>Hide open sections</button>
+    </div>
+  </div>
+  <div class="dash-mid dash-mid-two mt-3" data-dash-mid hidden>
+    <section class="card" data-dash-section="due" hidden>
+      <header class="card-head"><h2>Follow-ups to do</h2>{% if due_count > due|length %}<a class="end small" href="{{ follow_url }}">View all {{ due_count }}</a>{% endif %}</header>
+      {% include "partials/due_list.html" with rows=due %}
+    </section>
+    <section class="card" data-dash-section="newleads" hidden>
+      <header class="card-head"><h2>New leads to call</h2>{% if held.by_status.NEW %}<a class="end small" href="{{ leads_url }}?status=NEW">View all {{ held.by_status.NEW }}</a>{% endif %}</header>
+      {% for lead in new_leads %}<div class="call-row"><div class="clip"><a class="fw-semibold" href="{% url 'workspace:lead_detail' lead.pk %}">{{ lead.customer_name }}</a><div class="muted small clip">{% if lead.priority == "HIGH" %}<span class="late">High priority</span>{% if lead.product or lead.phone %} · {% endif %}{% endif %}{{ lead.product|default:lead.phone }}</div></div><div class="call-actions"><button type="button" class="btn btn-sm btn-icon" data-copy-text="{{ lead.phone }}" title="Copy {{ lead.phone }}" aria-label="Copy phone {{ lead.phone }}"><i class="bi bi-copy" aria-hidden="true"></i></button><a class="btn btn-sm btn-outline-primary" href="{% url 'workspace:lead_detail' lead.pk %}#log" aria-label="Log call with {{ lead.customer_name }}">Log call</a></div></div>
+      {% empty %}<div class="empty"><i class="bi bi-check2-circle" aria-hidden="true"></i>No new leads waiting.</div>{% endfor %}
+    </section>
+  </div>
 </div>
 
-<div class="overview wide-first">
-  <section class="card w8">
-    <header class="card-head"><h2>Follow-ups to do</h2>{% if due_count > due|length %}<a class="end small" href="{{ follow_url }}">View all {{ due_count }}</a>{% endif %}</header>
-    {% include "partials/due_list.html" with rows=due %}
-  </section>
-  <section class="card w4">
-    <header class="card-head"><h2>New leads to call</h2>{% if held.by_status.NEW %}<a class="end small" href="{{ leads_url }}?status=NEW">View all {{ held.by_status.NEW }}</a>{% endif %}</header>
-    {% for lead in new_leads %}<div class="call-row"><div class="clip"><a class="fw-semibold" href="{% url 'workspace:lead_detail' lead.pk %}">{{ lead.customer_name }}</a><div class="muted small clip">{% if lead.priority == "HIGH" %}<span class="late">High priority</span>{% if lead.product %} · {% endif %}{% endif %}{{ lead.product|default:lead.phone }}</div></div><div class="call-actions"><button type="button" class="btn btn-sm btn-icon" data-copy-text="{{ lead.phone }}" title="Copy {{ lead.phone }}" aria-label="Copy phone {{ lead.phone }}"><i class="bi bi-copy" aria-hidden="true"></i></button><a class="btn btn-sm btn-outline-primary" href="{% url 'workspace:lead_detail' lead.pk %}#log" aria-label="Log call with {{ lead.customer_name }}">Log call</a></div></div>
-    {% empty %}<div class="empty"><i class="bi bi-check2-circle" aria-hidden="true"></i>No new leads waiting.</div>{% endfor %}
-  </section>
-  {% include "partials/chart.html" with chart=activity class="w8" %}
-  {% include "partials/chart.html" with chart=stages_chart class="w4" %}
-  {% include "partials/chart.html" with chart=follow_ups class="w4 third" %}
-  {% include "partials/chart.html" with chart=contact class="w4 third" %}
-  <section class="card w4 third last">
-    <header class="card-head"><h2>My recent activity</h2><a class="end small" href="{% url 'workspace:activity' %}">Full history</a></header>
-    {% if recent_activities %}<div class="list-group list-group-flush">
-      {% for a in recent_activities %}
-      <a class="list-group-item list-group-item-action d-flex align-items-start gap-2" href="{% url 'workspace:lead_detail' a.lead_id %}">
-        <div class="me-auto clip-box">
-          <div class="fw-semibold">{{ a.lead.customer_name }} <span class="muted small fw-normal">· {{ a.get_activity_type_display }} ({{ a.get_outcome_display }})</span></div>
-          <div class="muted small clip">{{ a.remarks|truncatechars:80 }}</div>
-        </div>
-        <span class="muted small nowrap">{{ a.interaction_at|date:"d M, g:i A" }}</span>
-      </a>
-      {% endfor %}
-    </div>{% else %}<div class="empty"><i class="bi bi-telephone" aria-hidden="true"></i>No interactions recorded yet.</div>{% endif %}
-  </section>
+<h2 class="section-title">Performance summary <span class="muted small">Last 30 days</span><a class="section-more" href="{{ results_url }}">Full performance <i class="bi bi-arrow-right" aria-hidden="true"></i></a></h2>
+<div class="metrics five mb-4">
+  {% if m.calls %}{% include "partials/metric.html" with label="Connection rate" value=m.connect_rate suffix="%" %}{% else %}{% include "partials/metric.html" with label="Connection rate" value="–" note="No calls yet" %}{% endif %}
+  {% include "partials/metric.html" with label="Leads contacted" value=m.contacted url=activity_url|add:"?period=30d" %}
+  {% include "partials/metric.html" with label="Qualified (30d)" value=m.qualified url=results_url|add:"?view=sales&period=30d" %}
+  {% include "partials/metric.html" with label="Follow-ups done" value=m.follow_ups_completed note=m.pending|stringformat:"d pending now" url=follow_url|add:"?show=completed" %}
+  {% if m.assigned %}{% include "partials/metric.html" with label="Conversion rate" value=m.conversion_rate suffix="%" note=m.assigned|stringformat:"d assigned" %}{% else %}{% include "partials/metric.html" with label="Conversion rate" value="–" note="No leads assigned" %}{% endif %}
+</div>
+
+<h2 class="section-title">Activity &amp; breakdowns <span class="muted small">Charts &amp; recent calls</span></h2>
+<div class="dash-group" data-dash-group="insights">
+  <div class="dash-triggers-wrap" data-dash-picker>
+    <div class="dash-triggers" role="group" aria-label="Activity and pipeline sections">
+      <button type="button" class="dash-trigger" data-dash-toggle="calls" aria-pressed="false" aria-expanded="false">
+        <span class="dash-trigger-icon tone-teal"><i class="bi bi-bar-chart-line" aria-hidden="true"></i></span>
+        <span class="dash-trigger-copy">
+          <strong>Call activity</strong>
+          <small>{{ m.calls|intcomma }} call{{ m.calls|pluralize }} · {{ m.connections|intcomma }} connected</small>
+        </span>
+        <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+      </button>
+      <button type="button" class="dash-trigger" data-dash-toggle="statuses" aria-pressed="false" aria-expanded="false">
+        <span class="dash-trigger-icon tone-blue"><i class="bi bi-pie-chart" aria-hidden="true"></i></span>
+        <span class="dash-trigger-copy">
+          <strong>My lead stages</strong>
+          <small>{{ held.total|intcomma }} lead{{ held.total|pluralize }} · {{ m.active_leads|intcomma }} active</small>
+        </span>
+        <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+      </button>
+      <button type="button" class="dash-trigger" data-dash-toggle="recent" aria-pressed="false" aria-expanded="false">
+        <span class="dash-trigger-icon tone-purple"><i class="bi bi-clock-history" aria-hidden="true"></i></span>
+        <span class="dash-trigger-copy">
+          <strong>My recent activity</strong>
+          <small>{{ recent_activities|length|intcomma }} recent interaction{{ recent_activities|length|pluralize }}</small>
+        </span>
+        <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+      </button>
+    </div>
+    <div class="dash-triggers-foot" data-dash-foot hidden>
+      <button type="button" class="btn btn-link btn-sm dash-clear-link" data-dash-clear>Hide open sections</button>
+    </div>
+  </div>
+  <div class="charts mt-3" data-dash-mid hidden>
+    {% include "partials/chart.html" with chart=activity section_key="calls" hidden=True %}
+    {% include "partials/chart.html" with chart=stages_chart section_key="statuses" hidden=True %}
+    <section class="card" data-dash-section="recent" hidden>
+      <header class="card-head"><h2>My recent activity</h2><a class="end small" href="{{ activity_url }}">Full history</a></header>
+      {% if recent_activities %}<div class="list-group list-group-flush">
+        {% for a in recent_activities %}
+        <a class="list-group-item list-group-item-action d-flex align-items-start gap-2" href="{% url 'workspace:lead_detail' a.lead_id %}">
+          <div class="me-auto clip-box">
+            <div class="fw-semibold">{{ a.lead.customer_name }} <span class="muted small fw-normal">· {{ a.get_activity_type_display }} ({{ a.get_outcome_display }})</span></div>
+            <div class="muted small clip">{{ a.remarks|truncatechars:80 }}</div>
+          </div>
+          <span class="muted small nowrap">{{ a.interaction_at|date:"d M, g:i A" }}</span>
+        </a>
+        {% endfor %}
+      </div>{% else %}<div class="empty"><i class="bi bi-telephone" aria-hidden="true"></i>No interactions recorded yet.</div>{% endif %}
+    </section>
+  </div>
 </div>
 {% include "partials/follow_up_modal.html" %}
 {% endblock %}

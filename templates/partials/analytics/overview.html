@@ -1,4 +1,4 @@
-{% load navigation %}
+{% load humanize navigation %}
 <h2 class="section-title">In this period <span class="muted small">{{ period }}</span></h2>
 <div class="metrics">
   {% include "partials/metric.html" with label="Leads received" value=pipeline.received url=links.received %}
@@ -22,8 +22,48 @@
 {% if insights.found %}<ul class="insights">{% for i in insights.found %}<li><i class="bi {% if i.good %}bi-arrow-up-right-circle good{% else %}bi-exclamation-circle warn{% endif %}" aria-hidden="true"></i><div><h3>{{ i.title }}</h3><p>{{ i.data }}</p><p class="muted small">{{ i.period }}</p></div><a class="btn btn-sm btn-outline-secondary" href="{{ i.link }}">{{ i.action }}</a></li>{% endfor %}</ul>
 {% else %}<div class="empty"><i class="bi bi-clipboard-data" aria-hidden="true"></i>Nothing stands out, or there are too few records for a fair comparison.</div>{% endif %}
 <p class="chart-note muted small">Comparisons appear only with at least {{ insights.min_cases }} records on each side ({{ insights.min_open }} pending follow-ups for one employee), a difference of {{ insights.min_points }} points or more, and one that is unlikely to be chance. They don't explain why.{% if not insights.before %} There is no complete earlier period to compare with yet.{% endif %}</p></section>
-<div class="charts">{% for chart in cards %}{% include "partials/chart.html" %}{% endfor %}</div>
-{% if pipeline.received %}<p class="muted small">Of the {{ pipeline.received }} lead{{ pipeline.received|pluralize }} received in this period, {{ pipeline.assigned }} {{ pipeline.assigned|pluralize:"has,have" }} an owner, {{ pipeline.in_follow_up }} {{ pipeline.in_follow_up|pluralize:"is,are" }} being followed up and {{ pipeline.converted }} ({{ pipeline.conversion_rate }}%) {{ pipeline.converted|pluralize:"has,have" }} been converted so far.</p>{% endif %}
+<h2 class="section-title">Charts &amp; breakdowns <span class="muted small">{{ period }}</span></h2>
+<div class="dash-triggers-wrap mb-4" data-dash-picker>
+  <div class="dash-triggers four" role="group" aria-label="Overview analytics sections">
+    <button type="button" class="dash-trigger" data-dash-toggle="funnel" aria-pressed="false" aria-expanded="false">
+      <span class="dash-trigger-icon tone-sky"><i class="bi bi-funnel" aria-hidden="true"></i></span>
+      <span class="dash-trigger-copy">
+        <strong>Sales funnel</strong>
+        <small>{{ pipeline.received|intcomma }} received · {{ pipeline.converted|intcomma }} converted</small>
+      </span>
+      <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+    </button>
+    <button type="button" class="dash-trigger" data-dash-toggle="calls" aria-pressed="false" aria-expanded="false">
+      <span class="dash-trigger-icon tone-teal"><i class="bi bi-bar-chart-line" aria-hidden="true"></i></span>
+      <span class="dash-trigger-copy">
+        <strong>Call activity</strong>
+        <small>{{ m.calls|intcomma }} call{{ m.calls|pluralize }} · {{ m.connections|intcomma }} connected</small>
+      </span>
+      <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+    </button>
+    <button type="button" class="dash-trigger" data-dash-toggle="contact" aria-pressed="false" aria-expanded="false">
+      <span class="dash-trigger-icon tone-purple"><i class="bi bi-chat-dots" aria-hidden="true"></i></span>
+      <span class="dash-trigger-copy">
+        <strong>Contact types</strong>
+        <small>{{ m.interactions|intcomma }} interaction{{ m.interactions|pluralize }} · {{ m.contacted|intcomma }} lead{{ m.contacted|pluralize }}</small>
+      </span>
+      <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+    </button>
+    <button type="button" class="dash-trigger" data-dash-toggle="outcomes" aria-pressed="false" aria-expanded="false">
+      <span class="dash-trigger-icon tone-blue"><i class="bi bi-check2-circle" aria-hidden="true"></i></span>
+      <span class="dash-trigger-copy">
+        <strong>Results of phone calls</strong>
+        <small>{% if m.calls %}{{ m.connect_rate|default_if_none:"–" }}% connect rate{% else %}No calls recorded{% endif %}</small>
+      </span>
+      <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+    </button>
+  </div>
+  <div class="dash-triggers-foot" data-dash-foot hidden>
+    <button type="button" class="btn btn-link btn-sm dash-clear-link" data-dash-clear>Hide open sections</button>
+  </div>
+</div>
+<div class="charts" data-dash-mid hidden>{% for chart in cards %}{% include "partials/chart.html" with section_key=chart.charts.0.key hidden=True %}{% endfor %}</div>
+{% if pipeline.received %}<p class="chart-note muted small">Of the {{ pipeline.received }} lead{{ pipeline.received|pluralize }} received in this period, {{ pipeline.assigned }} {{ pipeline.assigned|pluralize:"has,have" }} an owner, {{ pipeline.in_follow_up }} {{ pipeline.in_follow_up|pluralize:"is,are" }} being followed up and {{ pipeline.converted }} ({{ pipeline.conversion_rate }}%) {{ pipeline.converted|pluralize:"has,have" }} been converted so far.</p>{% endif %}
 <details class="definitions"><summary>How these figures are counted</summary><dl>
   <dt>Successful connections</dt><dd>Phone calls in which the customer was reached.</dd>
   <dt>Qualified and converted</dt><dd>Leads that moved to this status in the period, by the day of the change. A conversion counts as long as the lead stays converted.</dd>

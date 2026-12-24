@@ -5,7 +5,7 @@
 {% navigation as nav %}
 <a class="btn btn-outline-primary skip" href="#main">Skip to content</a>
 <aside class="sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="sidebar" aria-label="Main navigation">
-  <div class="logo"><a href="{% url 'home' %}"><img src="{% static 'img/logo.png' %}" width="572" height="371" alt="AI A to Z, Basics to Brilliance. Go to the overview"></a><button type="button" class="btn-close d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="Close menu"></button></div>
+  <div class="logo"><a href="{% url 'home' %}"><img src="{% static 'img/logo.png' %}" width="572" height="371" alt="AI A to Z, Basics to Brilliance. Go to the overview"></a><button type="button" class="btn-icon sidebar-collapse d-none d-lg-inline-grid" data-sidebar-toggle aria-label="Close sidebar" title="Close sidebar"><i class="bi bi-chevron-left" aria-hidden="true"></i></button><button type="button" class="btn-close d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="Close menu"></button></div>
   <nav aria-label="Main">
     {% for group in nav.groups %}{% if group.heading %}<h2>{{ group.heading }}</h2>{% endif %}
     {% for item in group.items %}<a class="item {% if item.active %}active{% endif %}" {% if item.active %}aria-current="page"{% endif %} href="{{ item.url }}"><i class="bi bi-{{ item.icon }}" aria-hidden="true"></i><span class="item-label">{{ item.label }}</span>{% if item.is_follow_ups and reminders.overdue %}<span class="count" title="Overdue follow-ups">{{ reminders.overdue }}<span class="visually-hidden"> overdue</span></span>{% elif item.is_distribution and waiting_leads %}<span class="count count-info" title="Unassigned open leads">{{ waiting_leads }}<span class="visually-hidden"> unassigned</span></span>{% endif %}</a>
@@ -15,6 +15,7 @@
 <div class="main">
   <header class="topbar">
     <button class="btn btn-sm btn-outline-secondary d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#sidebar" aria-controls="sidebar"><i class="bi bi-list" aria-hidden="true"></i> Menu</button>
+    <button class="btn btn-sm btn-outline-secondary d-none d-lg-inline-flex sidebar-open-btn" type="button" data-sidebar-toggle aria-expanded="true" aria-controls="sidebar" aria-label="Toggle sidebar" title="Toggle sidebar"><i class="bi bi-layout-sidebar" aria-hidden="true"></i></button>
     <img class="logo-small d-lg-none" src="{% static 'img/logo.png' %}" width="572" height="371" alt="AI A to Z">
     {% if nav.section and not nav.section.is_page %}<nav aria-label="Breadcrumb"><ol class="breadcrumb">
       <li class="breadcrumb-item"><a href="{{ nav.section.url }}">{{ nav.section.label }}</a></li><li class="breadcrumb-item active" aria-current="page">{% block crumb %}{% endblock %}</li>
@@ -22,7 +23,7 @@
     <div class="quick-search d-none d-md-block" data-quick-search>
       <form class="qs-form" method="get" action="{% if user.is_admin %}{% url 'panel:leads' %}{% else %}{% url 'workspace:leads' %}{% endif %}" role="search">
         <label class="visually-hidden" for="global-lead-search">Quick search leads</label>
-        <input class="form-control form-control-sm" type="search" id="global-lead-search" name="q" placeholder="Jump to lead (name, phone, LD-…)" autocomplete="off" hx-get="{% url 'quick_search' %}" hx-trigger="input changed delay:200ms" hx-target="#quick-search-results" hx-swap="innerHTML">
+        <input class="form-control form-control-sm" type="search" id="global-lead-search" name="q" placeholder="Search leads, contacts…" autocomplete="off" hx-get="{% url 'quick_search' %}" hx-trigger="input changed delay:200ms" hx-target="#quick-search-results" hx-swap="innerHTML">
         <kbd class="qs-kbd d-none d-xl-inline-flex" aria-hidden="true">/</kbd>
       </form>
       <div class="qs-dropdown" id="quick-search-results" hidden></div>

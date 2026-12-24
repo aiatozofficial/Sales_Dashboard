@@ -1,6 +1,13 @@
 """Project settings. Everything secret or machine-specific comes from the environment (.env)."""
+import atexit
+import ipaddress
 import os
+import shutil
+import socket
+import sys
+import tempfile
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
@@ -26,8 +33,27 @@ SECRET_KEY = os.environ.get("SECRET_KEY", "")
 if not SECRET_KEY:
     raise ImproperlyConfigured("Set SECRET_KEY in .env (see .env.example).")
 
-ALLOWED_HOSTS = env_list("ALLOWED_HOSTS") or (["localhost", "127.0.0.1"] if DEBUG else [])
+def local_network_addresses():
+    """This computer's own addresses on the office network, so others can open the development server too."""
+    try:
+        addresses = socket.gethostbyname_ex(socket.gethostname())[2]
+    except OSError:
+        return []
+    return [address for address in addresses if ipaddress.ip_address(address).is_private and not address.startswith("127.")]
+
+
+# The address the team uses, such as http://10.10.30.34:8000. Setup links and "Sign in at" use it, whatever
+# address the administrator happens to be using. Empty: the address of the administrator's own request.
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
+if PUBLIC_URL and urlsplit(PUBLIC_URL).scheme not in ("http", "https"):
+    raise ImproperlyConfigured("PUBLIC_URL must start with http:// or https://, for example http://10.10.30.34:8000")
+
+ALLOWED_HOSTS = env_list("ALLOWED_HOSTS") or (["localhost", "127.0.0.1", *local_network_addresses()] if DEBUG else [])
 CSRF_TRUSTED_ORIGINS = env_list("CSRF_TRUSTED_ORIGINS")
+if PUBLIC_URL:
+    ALLOWED_HOSTS.append(urlsplit(PUBLIC_URL).hostname)
+    CSRF_TRUSTED_ORIGINS.append(f"{urlsplit(PUBLIC_URL).scheme}://{urlsplit(PUBLIC_URL).netloc}")
+CSRF_FAILURE_VIEW = "accounts.views.csrf_failure"
 
 INSTALLED_APPS = [
     "django.contrib.auth",
@@ -164,6 +190,20 @@ NATIONAL_NUMBER_LENGTH = int(os.environ.get("NATIONAL_NUMBER_LENGTH", "10"))
 # An open lead is stagnant when its owner has recorded nothing on it for more than this many days.
 STAGNANT_LEAD_DAYS = int(os.environ.get("STAGNANT_LEAD_DAYS", "7"))
 
+# --- Excel copy of the database (reports/excel_sync.py) ---------------------
+TESTING = "test" in sys.argv[1:2]
+EXCEL_SYNC = env_bool("EXCEL_SYNC", True) and not TESTING
+EXCEL_SYNC_DIR = Path(os.environ.get("EXCEL_SYNC_DIR") or BASE_DIR / "excel")
+EXCEL_BACKUP_DIR = Path(os.environ.get("EXCEL_BACKUP_DIR") or BASE_DIR / "backups")
+EXCEL_LIVE_DIRS = [EXCEL_SYNC_DIR, EXCEL_BACKUP_DIR]  # reports/excel_sync.py refuses to write here during tests
+if TESTING:
+    # A view under test may write a workbook. Every test process gets its own temporary folder for that.
+    if "EXCEL_TEST_DIR" not in os.environ:  # parallel test processes inherit it from the first one, which cleans up
+        os.environ["EXCEL_TEST_DIR"] = tempfile.mkdtemp(prefix="sales-tests-")
+        atexit.register(shutil.rmtree, os.environ["EXCEL_TEST_DIR"], ignore_errors=True)
+    EXCEL_SYNC_DIR = Path(os.environ["EXCEL_TEST_DIR"]) / str(os.getpid()) / "excel"
+    EXCEL_BACKUP_DIR = EXCEL_SYNC_DIR.with_name("backups")
+
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
@@ -176,3 +216,9 @@ LOGGING = {
     "loggers": {"django": {"handlers": ["console"], "level": "INFO", "propagate": False}, "django.server": {"handlers": ["server"], "level": "INFO", "propagate": False}},
     "root": {"handlers": ["console"], "level": "INFO"},
 }
+if EXCEL_SYNC:
+    LOGGING["formatters"]["dated"] = {"format": "%(asctime)s %(levelname)s %(message)s"}
+    LOGGING["handlers"]["excel_sync"] = {
+        "class": "logging.FileHandler", "filename": EXCEL_SYNC_DIR / "excel_sync.log", "formatter": "dated", "encoding": "utf-8", "delay": True,
+    }
+    LOGGING["loggers"]["excel_sync"] = {"handlers": ["console", "excel_sync"], "level": "INFO", "propagate": False}

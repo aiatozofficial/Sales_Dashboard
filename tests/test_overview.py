@@ -48,6 +48,33 @@ class OverviewTests(AppTestCase):
             page = self.client.get(reverse("panel:leads"), {"status": stage["key"]}).context["page"]
             self.assertEqual(page.paginator.count, stage["count"], stage["name"])
 
+    def test_admin_overview_period_switcher_has_htmx_and_fallback_links(self):
+        self.client.force_login(self.admin)
+        for key, label in (("today", "Today"), ("7d", "Last 7 days"), ("30d", "Last 30 days"), ("month", "This month")):
+            response = self.client.get(reverse("panel:dashboard"), {"period": key})
+            self.assertEqual(response.status_code, 200)
+            html = response.content.decode()
+            self.assertIn('id="live" data-live="whole"', html)
+            self.assertIn('id="overview-period-note"', html)
+            self.assertIn('id="overview-period-seg"', html)
+            self.assertIn(f'href="{reverse("panel:dashboard")}?period={key}" hx-get="{reverse("panel:dashboard")}?period={key}" hx-target="#live"', html)
+            self.assertIn(f'hx-select="#live" hx-swap="outerHTML" hx-select-oob="#overview-period-note,#overview-period-seg" hx-push-url="true"', html)
+            self.assertEqual(response.context["period_key"], key)
+            self.assertEqual(response.context["period_label"], label)
+            for link in response.context["links"].values():
+                self.assertEqual(self.client.get(link).status_code, 200, (key, link))
+
+    def test_employee_overview_drill_downs_open_and_stay_isolated(self):
+        self.client.force_login(self.ann)
+        page = self.client.get(reverse("workspace:dashboard")).content.decode()
+        for url in (
+            reverse("workspace:activity") + "?period=30d",
+            reverse("workspace:performance") + "?view=sales&period=30d",
+            reverse("workspace:follow_ups") + "?show=completed",
+        ):
+            self.assertIn(url.replace("&", "&amp;"), page)
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
     def test_settings_offers_super_admin_pages_only_to_super_admins(self):
         for user, shown in ((self.owner, True), (self.admin, False)):
             self.client.force_login(user)

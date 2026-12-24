@@ -48,6 +48,22 @@ done yet**. In short:
 
 Sign-in failures are counted from the audit log, so the protection also works after a restart and with several processes.
 
+## Excel copy of the data
+
+`excel/Sales_Dashboard_Data.xlsx` holds every record of the database, one worksheet per table, and follows each change
+within a few seconds (`reports/excel_sync.py`). The database stays the only source: changes made in the workbook are replaced.
+
+- A Super Admin downloads the current workbook under Reports & downloads, **Export / Download Excel**. It contains the audit log.
+- `python manage.py sync_excel` synchronises now; `python manage.py sync_excel --check` only compares and writes nothing.
+- Changes are noticed at the database connection, so new code needs nothing extra. Changes made outside the application,
+  for example in a database tool, are caught up at the next start, download or `sync_excel`.
+- Records deleted from the database stay in the workbook, marked in the column `sync_status`. Passwords are never written.
+- Failures are written to `excel/excel_sync.log` and tried again. Close the file in Excel if it can't be replaced.
+- Excel cells hold 32,767 characters. Longer texts are shortened there, with a warning in the log; the database keeps them.
+- Tests write to temporary folders, and `excel_sync.py` refuses the real ones while tests run.
+- A new column or table appears by itself. Give a new table a worksheet name in `SHEETS`.
+- `.env`: `EXCEL_SYNC=off` turns it off, `EXCEL_SYNC_DIR` moves the folder. The last 30 copies are in `backups` (`EXCEL_BACKUP_DIR`).
+
 ## Where things are
 
 | Folder | Contents |

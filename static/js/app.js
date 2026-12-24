@@ -456,14 +456,37 @@
     document.querySelectorAll("[data-grow]").forEach((part) => { part.style.flexGrow = part.dataset.grow; });
   });
 
-  // Lists: show that they are loading, then tell screen readers what is shown.
+  // Lists and Overview period switches: show loading feedback, handle errors cleanly, and preserve focus/scroll.
+  let periodSwap = null;
   document.addEventListener("htmx:beforeRequest", (event) => {
-    if (event.detail.target.id === "results") event.detail.target.setAttribute("aria-busy", "true");
+    const target = event.detail.target;
+    if (!target) return;
+    if (target.id === "results") target.setAttribute("aria-busy", "true");
+    if (target.id === "live" && event.detail.elt?.closest?.("#overview-period-seg, .dash-period-menu")) {
+      periodSwap = { y: content?.scrollTop || 0, pageY: window.scrollY };
+      target.setAttribute("aria-busy", "true");
+    }
   });
   document.addEventListener("htmx:afterRequest", (event) => {
-    if (event.detail.target.id !== "results") return;
-    event.detail.target.removeAttribute("aria-busy");
-    const summary = event.detail.target.querySelector(".pager > span, .empty");
+    const target = event.detail.target;
+    if (!target) return;
+    if (target.id === "live") {
+      document.getElementById("live")?.removeAttribute("aria-busy");
+      document.getElementById("live-error")?.remove();
+      if (!event.detail.successful) {
+        periodSwap = null;
+        const alert = document.createElement("div");
+        alert.id = "live-error";
+        alert.className = "alert alert-danger";
+        alert.setAttribute("role", "alert");
+        alert.textContent = "The overview could not be updated. Check your connection and try again.";
+        document.getElementById("live")?.before(alert);
+      }
+      return;
+    }
+    if (target.id !== "results") return;
+    target.removeAttribute("aria-busy");
+    const summary = target.querySelector(".pager > span, .empty");
     if (event.detail.successful && summary) document.getElementById("announce").textContent = `Showing ${summary.textContent.trim()}`;
     document.getElementById("list-error")?.remove();
     if (event.detail.successful) return;
@@ -472,7 +495,22 @@
     alert.className = "alert alert-danger";
     alert.setAttribute("role", "alert");
     alert.textContent = "The list could not be updated. Check your connection and try again.";
-    event.detail.target.before(alert);
+    target.before(alert);
+  });
+  document.addEventListener("htmx:afterSettle", () => {
+    const live = document.getElementById("live");
+    if (!periodSwap || !live || live.hasAttribute("aria-busy")) return;
+    const { y, pageY } = periodSwap;
+    periodSwap = null;
+    if (content && content.scrollTop !== y) content.scrollTop = y;
+    if (window.scrollY !== pageY) window.scrollTo(0, pageY);
+    live.classList.add("period-settled");
+    setTimeout(() => live.classList.remove("period-settled"), 260);
+    if (document.activeElement === document.body) {
+      document.querySelector('#overview-period-seg a[aria-current="true"]')?.focus({ preventScroll: true });
+    }
+    const note = document.getElementById("overview-period-note")?.textContent?.trim();
+    if (note) document.getElementById("announce").textContent = note;
   });
 
   // "Clear filters" is only offered while a filter is in use.
@@ -491,6 +529,7 @@
   syncClear();
   syncTables();
   document.addEventListener("htmx:pushedIntoHistory", syncClear);
+  document.addEventListener("htmx:historyRestore", syncClear);
   document.addEventListener("htmx:afterSettle", syncTables);
 
   // Activity form: offer only the outcomes that fit the chosen type.
@@ -509,4 +548,124 @@
     type.addEventListener("change", sync);
     sync();
   }
+
+  // Dashboard & detail pages: card-button sections stay hidden until selected, supporting multiple groups per page.
+  const dashState = new Map();
+  function syncDashSections() {
+    const groups = [...document.querySelectorAll("[data-dash-group]")];
+    const targets = groups.length ? groups : [document];
+    let anyOpen = false;
+    targets.forEach((group, idx) => {
+      const picker = group.querySelector("[data-dash-picker]");
+      const mid = group.querySelector("[data-dash-mid]");
+      if (!picker || !mid) return;
+      const key = group.dataset?.dashGroup || `g${idx}`;
+      if (!dashState.has(key)) dashState.set(key, new Set());
+      const chosen = dashState.get(key);
+      mid.querySelectorAll("[data-dash-section]").forEach((section) => {
+        section.hidden = !chosen.has(section.dataset.dashSection);
+      });
+      mid.hidden = chosen.size === 0;
+      picker.querySelectorAll("[data-dash-toggle]").forEach((btn) => {
+        const on = chosen.has(btn.dataset.dashToggle);
+        btn.setAttribute("aria-pressed", String(on));
+        btn.setAttribute("aria-expanded", String(on));
+        btn.classList.toggle("is-selected", on);
+      });
+      const foot = picker.querySelector("[data-dash-foot]");
+      if (foot) foot.hidden = chosen.size < 2;
+      if (chosen.size > 0) anyOpen = true;
+    });
+    if (anyOpen) requestAnimationFrame(() => document.dispatchEvent(new CustomEvent("dash:section-shown")));
+  }
+  document.addEventListener("click", (event) => {
+    const toggle = event.target.closest("[data-dash-toggle]");
+    if (toggle) {
+      const group = toggle.closest("[data-dash-group]");
+      const key = group?.dataset.dashGroup || "g0";
+      if (!dashState.has(key)) dashState.set(key, new Set());
+      const chosen = dashState.get(key);
+      const sec = toggle.dataset.dashToggle;
+      if (chosen.has(sec)) chosen.delete(sec);
+      else chosen.add(sec);
+      syncDashSections();
+      return;
+    }
+    const clearBtn = event.target.closest("[data-dash-clear]");
+    if (clearBtn) {
+      const group = clearBtn.closest("[data-dash-group]");
+      const key = group?.dataset.dashGroup || "g0";
+      dashState.get(key)?.clear();
+      syncDashSections();
+    }
+  });
+  syncDashSections();
+  document.addEventListener("htmx:afterSwap", syncDashSections);
+
+  // Report centre: open and close the left report picker on desktop.
+  const reportCentre = document.querySelector("[data-report-centre]");
+  if (reportCentre) {
+    const PICKER_KEY = "reportsPickerClosed";
+    const toggleBtn = document.querySelector("[data-picker-toggle]");
+    const toggleLabel = toggleBtn?.querySelector("[data-picker-label]");
+    const syncPicker = (closed) => {
+      reportCentre.classList.toggle("is-picker-closed", closed);
+      toggleBtn?.setAttribute("aria-expanded", String(!closed));
+      if (toggleLabel) toggleLabel.textContent = closed ? "Open reports" : "Close reports";
+    };
+    syncPicker(sessionStorage.getItem(PICKER_KEY) === "1");
+    const setClosed = (closed) => {
+      sessionStorage.setItem(PICKER_KEY, closed ? "1" : "0");
+      syncPicker(closed);
+    };
+    toggleBtn?.addEventListener("click", () => setClosed(!reportCentre.classList.contains("is-picker-closed")));
+    reportCentre.querySelector("[data-picker-close]")?.addEventListener("click", () => {
+      setClosed(true);
+      toggleBtn?.focus({ preventScroll: true });
+    });
+  }
+
+  // Theme switcher in Additional Settings
+  const THEME_LABELS = { light: "Light (Default)", dark: "Dark", ocean: "Ocean Blue", warm: "Warm Sand" };
+  function syncThemeUI(theme) {
+    const active = THEME_LABELS[theme] ? theme : "light";
+    document.documentElement.dataset.theme = active;
+    document.querySelectorAll("[data-theme-current]").forEach((el) => { el.textContent = THEME_LABELS[active]; });
+    document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+      const on = btn.dataset.themeChoice === active;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-pressed", String(on));
+    });
+  }
+  syncThemeUI(document.documentElement.dataset.theme || localStorage.getItem("appTheme") || "light");
+  document.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-theme-choice]");
+    if (!btn) return;
+    const theme = btn.dataset.themeChoice;
+    if (!THEME_LABELS[theme]) return;
+    try { localStorage.setItem("appTheme", theme); } catch {}
+    syncThemeUI(theme);
+    const announce = document.getElementById("announce");
+    if (announce) announce.textContent = `Theme changed to ${THEME_LABELS[theme]}`;
+  });
+
+  // Desktop left sidebar close / open toggle
+  const SIDEBAR_KEY = "sidebarClosed";
+  function syncSidebar(closed) {
+    document.documentElement.classList.toggle("sidebar-closed", closed);
+    document.querySelectorAll(".sidebar-open-btn").forEach((btn) => {
+      btn.setAttribute("aria-expanded", String(!closed));
+      btn.setAttribute("aria-label", closed ? "Open sidebar" : "Close sidebar");
+      btn.setAttribute("title", closed ? "Open sidebar" : "Close sidebar");
+    });
+  }
+  syncSidebar(document.documentElement.classList.contains("sidebar-closed"));
+  document.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-sidebar-toggle]");
+    if (!btn) return;
+    const closed = !document.documentElement.classList.contains("sidebar-closed");
+    try { localStorage.setItem(SIDEBAR_KEY, closed ? "1" : "0"); } catch {}
+    syncSidebar(closed);
+    setTimeout(() => window.dispatchEvent(new Event("resize")), 220);
+  });
 })();

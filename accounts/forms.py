@@ -3,6 +3,7 @@ from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, Se
 from django.contrib.auth.password_validation import validate_password
 from django.core.validators import RegexValidator
 
+from .backends import find_account
 from .models import EmployeeProfile, User
 from .services import name_in_use, next_employee_id
 
@@ -50,8 +51,16 @@ class LoginForm(StyledFormMixin, AuthenticationForm):
     )
     error_messages = {
         "invalid_login": "These details don't match an active account. Check them and try again.",
-        "inactive": "This account is inactive.",
+        "inactive": "This account has been deactivated. Ask an administrator to activate it.",
     }
+
+    def get_invalid_login_error(self):
+        # Said only to someone who knows the password, so it reveals nothing to a guesser.
+        account = find_account(self.cleaned_data.get("username"))
+        password = self.cleaned_data.get("password")
+        if account and not account.is_active and password and account.check_password(password):
+            return forms.ValidationError(self.error_messages["inactive"], code="inactive")
+        return super().get_invalid_login_error()
 
 
 class NewPasswordMixin(StyledFormMixin):

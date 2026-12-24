@@ -47,7 +47,12 @@ def make_username(full_name, email):
 def setup_link(user, request):
     """A link to choose a password. It works once, for a few days, until the password or the last sign-in changes."""
     path = reverse("password_setup", args=[urlsafe_base64_encode(force_bytes(user.pk)), default_token_generator.make_token(user)])
-    return request.build_absolute_uri(path)
+    return team_url(request, path)
+
+
+def team_url(request, path):
+    """A full address for someone else to open: at PUBLIC_URL when it is set, otherwise at the address of this request."""
+    return settings.PUBLIC_URL + path if settings.PUBLIC_URL else request.build_absolute_uri(path)
 
 
 def password_details(user):

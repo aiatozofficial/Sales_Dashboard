@@ -22,7 +22,7 @@ from .periods import Period
 
 UNITS = {"day": "Daily", "week": "Weekly", "month": "Monthly", "quarter": "Quarterly"}
 VIEWS = {  # key: (name, icon)
-    "combo": ("Combined", "bar-chart-line"), "columns": ("Columns", "bar-chart"), "line": ("Line", "graph-up"), "area": ("Area", "graph-up-arrow"),
+    "funnel": ("Funnel", "funnel"), "combo": ("Combined", "bar-chart-line"), "columns": ("Columns", "bar-chart"), "line": ("Line", "graph-up"), "area": ("Area", "graph-up-arrow"),
     "stacked": ("Stacked", "layers"), "bars": ("Bars", "bar-chart-steps"), "grouped": ("Grouped bars", "bar-chart-steps"),
     "people": ("By employee", "people"), "pie": ("Pie", "pie-chart-fill"), "ring": ("Doughnut", "pie-chart"), "table": ("Table", "table"),
 }
@@ -330,14 +330,37 @@ def rows_chart(key, title, names, measures, values, *, first, hint, links=None, 
 
 def funnel_chart(period):
     """Leads received in the period, and how many of them were contacted, qualified and converted so far."""
+    from urllib.parse import urlencode
+
     steps = metrics.funnel(period)
     names, numbers = ["Received", "Contacted", "Qualified", "Converted"], [steps[k] for k in ("received", "contacted", "qualified", "converted")]
     shares = [metrics.percent(n, steps["received"]) for n in numbers]
+    step_shares = [None, *(metrics.percent(numbers[i], numbers[i - 1]) for i in range(1, len(numbers)))]
+    dropoffs = [None, *(max(0, numbers[i - 1] - numbers[i]) for i in range(1, len(numbers)))]
+
+    def link(name, **query):
+        clean = {k: v for k, v in query.items() if v}
+        return reverse(name) + (f"?{urlencode(clean)}" if clean else "")
+
+    start = period.start.isoformat() if period.start else ""
+    end = period.end.isoformat() if period.end else ""
+    activity_query = {"period": "custom", "start": start, "end": end} if start or end else {}
+    links = [
+        link("panel:leads", created_from=start, created_to=end),
+        link("panel:activity", **activity_query),
+        link("panel:leads", became="QUALIFIED", since=start, until=end),
+        link("panel:leads", became="CONVERTED", since=start, until=end),
+    ]
     data = {"main": {"series": [{"key": "n", "name": "Leads", "colors": ["stage-new", "stage-progress", "stage-qualified", "stage-converted"]}], "frames": [{
-        "key": "all", "labels": names, "values": {"n": numbers}, "notes": [percent_text(share) for share in shares],
-        "table": table("Step", names, [("Leads", numbers), ("Of those received", [percent_text(share) for share in shares])]),
+        "key": "all", "labels": names, "links": links, "values": {"n": numbers}, "notes": [percent_text(share) for share in shares],
+        "steps": [percent_text(share) for share in step_shares], "dropoffs": dropoffs,
+        "table": {**table("Step", names, [
+            ("Leads", numbers),
+            ("Of those received", [percent_text(share) for share in shares]),
+            ("From previous step", [percent_text(share) for share in step_shares]),
+        ]), "links": links},
     }]}}
-    return chart("funnel", "Sales funnel", data, ["bars", "table"], hint=f"Leads received: {str(period).lower() if period.start is None else period}", empty=not steps["received"])
+    return chart("funnel", "Sales funnel", data, ["funnel", "bars", "table"], hint=f"Leads received: {str(period).lower() if period.start is None else period}", empty=not steps["received"])
 
 
 def source_chart(period, most=8):
@@ -400,14 +423,19 @@ def employee_charts(rows, period):
 
 
 def team_card(rows, period, most=8):
-    """The employee comparison of the overview: the first few, without the table, which has its own page."""
+    """The employee comparison of the overview: the first few, with bars and table views."""
     made = employee_charts(rows, period)
     for item in made:
         item["hint"] = item["hint"] if item["hint"] == "Right now" else period.label
-        item["views"] = [view for view in item["views"] if view["key"] != "table"]
+        percentage = item["key"].endswith("_rate")
         for part in item["data"].values():
+            keys = [s["key"] for s in part["series"]]
             for frame in part["frames"]:
                 frame.update(labels=frame["labels"][:most], links=frame["links"][:most], values={key: values[:most] for key, values in frame["values"].items()})
+                frame["table"] = {
+                    **table("Employee", frame["labels"], [(COMPARE[k][0], [percent_text(v) if percentage else v for v in frame["values"][k]]) for k in keys]),
+                    "links": frame["links"],
+                }
     return card(made, choose="Compare")
 
 
@@ -426,12 +454,20 @@ def overview_card():
         period = Period(max(start, first or start), today)
         rows, totals = _activity_rows(period, unit, None, only=["calls", "qualified"]), metrics.activity_results(period)
         labels, titles = _time_labels(rows, period, unit)
+        first_col = {"day": "Date", "week": "Week", "month": "Month"}[unit]
         for key, measures in (("calls", CALLS), ("conversions", RESULTS)):
+            columns = [(name, _column(rows, m)[::-1]) for m, name, _ in measures]
+            foot = [totals[m] for m, _, _ in measures]
+            if key == "calls":
+                columns.append(("Share connected", _column(rows, "share", percent_text)[::-1]))
+                foot.append(percent_text(metrics.percent(totals["connections"], totals["calls"])))
             frames[key].append({
                 "key": unit, "name": UNITS[unit], "hint": hint, "labels": labels, "titles": titles,
-                "values": {m: _column(rows, m) for m, _, _ in measures}, "totals": {m: totals[m] for m, _, _ in measures},
+                "values": {m: _column(rows, m) for m, _, _ in measures},
+                "totals": {m: totals[m] for m, _, _ in measures},
+                "table": table(first_col, titles[::-1], columns, foot),
             })
     return card([
-        chart("calls", "Call activity", {"main": {"series": series(CALLS), "frames": frames["calls"]}}, ["combo"], name="Calls", empty=not first),
-        chart("conversions", "Sales conversions", {"main": {"series": series(RESULTS), "frames": frames["conversions"]}}, ["columns"], name="Conversions", empty=not first),
+        chart("calls", "Call activity", {"main": {"series": series(CALLS), "frames": frames["calls"]}}, ["combo", "line", "area", "table"], name="Calls", empty=not first),
+        chart("conversions", "Sales conversions", {"main": {"series": series(RESULTS), "frames": frames["conversions"]}}, ["columns", "line", "area", "table"], name="Conversions", empty=not first),
     ], label="Chart")

@@ -1,5 +1,5 @@
 {% extends "panel/base.html" %}
-{% load navigation %}
+{% load humanize navigation %}
 {% block title %}{{ person }}{% endblock %}
 {% block crumb %}{{ person }}{% endblock %}
 {% block content %}
@@ -25,14 +25,72 @@
 </dl></div></section>
 <div class="page-head"><h2>Performance</h2><div class="actions"><a class="btn btn-outline-secondary" data-keep-query href="{% url 'panel:productivity_person' person.pk %}"><i class="bi bi-speedometer2" aria-hidden="true"></i> Productivity</a>{% include "partials/period.html" with class="inline" %}</div></div>
 <div id="live" data-live="whole">
+<h2 class="section-title">In this period <span class="muted small">{{ period }}</span></h2>
 {% include "partials/performance_metrics.html" %}
+<h2 class="section-title">Right now <span class="muted small">Does not depend on the period</span></h2>
 <div class="metrics">
-  {% include "partials/metric.html" with label="Leads held" value=held.total note="Right now" %}
-  {% include "partials/metric.html" with label="Active leads" value=m.active_leads note="Right now" %}
-  {% include "partials/metric.html" with label="Pending follow-ups" value=m.pending note="Right now" %}
-  {% include "partials/metric.html" with label="Overdue follow-ups" value=m.overdue alert=True note="Right now" %}
+  {% include "partials/metric.html" with label="Leads held" value=held.total %}
+  {% include "partials/metric.html" with label="Active leads" value=m.active_leads %}
+  {% include "partials/metric.html" with label="Pending follow-ups" value=m.pending %}
+  {% include "partials/metric.html" with label="Overdue follow-ups" value=m.overdue alert=True %}
 </div>
-<div class="charts">{% for chart in charts %}{% include "partials/chart.html" %}{% endfor %}</div>
+<h2 class="section-title">Charts &amp; breakdowns <span class="muted small">{{ period }}</span></h2>
+<div class="dash-triggers-wrap mb-4" data-dash-picker>
+  <div class="dash-triggers" role="group" aria-label="Employee analytics sections">
+    <button type="button" class="dash-trigger" data-dash-toggle="calls" aria-pressed="false" aria-expanded="false">
+      <span class="dash-trigger-icon tone-sky"><i class="bi bi-telephone" aria-hidden="true"></i></span>
+      <span class="dash-trigger-copy">
+        <strong>Call activity</strong>
+        <small>{{ m.calls|intcomma }} call{{ m.calls|pluralize }} · {{ m.connections|intcomma }} connected</small>
+      </span>
+      <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+    </button>
+    <button type="button" class="dash-trigger" data-dash-toggle="conversions" aria-pressed="false" aria-expanded="false">
+      <span class="dash-trigger-icon tone-lime"><i class="bi bi-trophy" aria-hidden="true"></i></span>
+      <span class="dash-trigger-copy">
+        <strong>Sales conversions</strong>
+        <small>{{ m.qualified|intcomma }} qualified · {{ m.converted|intcomma }} converted</small>
+      </span>
+      <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+    </button>
+    <button type="button" class="dash-trigger" data-dash-toggle="statuses" aria-pressed="false" aria-expanded="false">
+      <span class="dash-trigger-icon tone-blue"><i class="bi bi-pie-chart" aria-hidden="true"></i></span>
+      <span class="dash-trigger-copy">
+        <strong>Leads by status</strong>
+        <small>{{ held.total|intcomma }} held · {{ m.active_leads|intcomma }} active</small>
+      </span>
+      <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+    </button>
+    <button type="button" class="dash-trigger" data-dash-toggle="followups" aria-pressed="false" aria-expanded="false">
+      <span class="dash-trigger-icon {% if m.overdue %}tone-red{% else %}tone-teal{% endif %}"><i class="bi bi-calendar-check" aria-hidden="true"></i></span>
+      <span class="dash-trigger-copy">
+        <strong>Follow-up completion</strong>
+        <small>{{ follow_up_rate }}</small>
+      </span>
+      <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+    </button>
+    <button type="button" class="dash-trigger" data-dash-toggle="contact" aria-pressed="false" aria-expanded="false">
+      <span class="dash-trigger-icon tone-purple"><i class="bi bi-chat-dots" aria-hidden="true"></i></span>
+      <span class="dash-trigger-copy">
+        <strong>Contact types</strong>
+        <small>{{ m.interactions|intcomma }} interaction{{ m.interactions|pluralize }}</small>
+      </span>
+      <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+    </button>
+    <button type="button" class="dash-trigger" data-dash-toggle="outcomes" aria-pressed="false" aria-expanded="false">
+      <span class="dash-trigger-icon tone-teal"><i class="bi bi-check2-circle" aria-hidden="true"></i></span>
+      <span class="dash-trigger-copy">
+        <strong>Results of phone calls</strong>
+        <small>{% if m.calls %}{{ m.connect_rate|default_if_none:"–" }}% connect rate{% else %}No calls recorded{% endif %}</small>
+      </span>
+      <span class="dash-trigger-chevron"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+    </button>
+  </div>
+  <div class="dash-triggers-foot" data-dash-foot hidden>
+    <button type="button" class="btn btn-link btn-sm dash-clear-link" data-dash-clear>Hide open sections</button>
+  </div>
+</div>
+<div class="charts" data-dash-mid hidden>{% for chart in charts %}{% include "partials/chart.html" with section_key=chart.charts.0.key hidden=True %}{% endfor %}</div>
 <section class="card mb-4"><div class="card-head"><h2>Open leads</h2><a class="end small" href="{{ leads_url }}?employee={{ person.pk }}">All leads of {{ person }}</a></div>{% include "partials/lead_table.html" with rows=leads empty="No open leads." %}</section>
 <section class="card"><div class="card-head"><h2>Recent activity</h2><a class="end small" href="{% url 'panel:activity' %}?employee={{ person.pk }}&amp;period=all">Full activity history</a></div>{% include "partials/activity_table.html" with rows=recent empty="No activity logged yet." %}</section>
 </div>

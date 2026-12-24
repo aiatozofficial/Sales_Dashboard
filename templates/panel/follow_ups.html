@@ -9,10 +9,10 @@
 <div class="card mb-3" id="results" data-live="list">{% partialdef results inline %}<input type="hidden" id="show" name="show" value="{{ show }}">{% include "partials/active_filters.html" %}{% include "partials/tabs.html" %}{% include "partials/follow_up_table.html" with rows=page %}{% include "partials/pager.html" %}{% endpartialdef %}</div>
 <section class="card">
   <div class="card-head"><h2>By employee</h2><span class="muted small">Completed in the last 30 days; pending and overdue right now</span></div>
-  <table class="table"><thead><tr><th>Employee</th><th class="num">Completed</th><th class="num">Pending</th><th class="num">Overdue</th></tr></thead><tbody>
-  {% for r in by_employee %}<tr><td><a href="{% url 'panel:follow_ups' %}?employee={{ r.employee.pk }}">{{ r.employee }}</a></td><td class="num">{{ r.follow_ups_completed }}</td><td class="num">{{ r.pending }}</td><td class="num {% if r.overdue %}late{% endif %}">{{ r.overdue }}</td></tr>
+  <div class="table-responsive"><table class="table"><thead><tr><th>Employee</th><th class="num">Completed</th><th class="num">Pending</th><th class="num">Overdue</th></tr></thead><tbody>
+  {% for r in by_employee %}<tr><td><a href="{% url 'panel:follow_ups' %}?employee={{ r.employee.pk }}">{{ r.employee }}</a></td><td class="num"><a href="{% url 'panel:follow_ups' %}?employee={{ r.employee.pk }}&amp;show=completed">{{ r.follow_ups_completed }}</a></td><td class="num"><a href="{% url 'panel:follow_ups' %}?employee={{ r.employee.pk }}&amp;show=pending">{{ r.pending }}</a></td><td class="num"><a class="{% if r.overdue %}late{% endif %}" href="{% url 'panel:follow_ups' %}?employee={{ r.employee.pk }}&amp;show=overdue">{{ r.overdue }}</a></td></tr>
   {% empty %}<tr><td colspan="4" class="muted">No employees yet.</td></tr>{% endfor %}
-  </tbody></table>
+  </tbody></table></div>
 </section>
 {% include "partials/follow_up_modal.html" %}
 {% endblock %}

@@ -1,6 +1,6 @@
 {# chart: a card from reports/charts.py. class: for its size. own_table: a template for the Table view, if the page has its own. #}
-<section class="card chart-card {{ class }}" data-chart>
-  <header class="card-head"><h2 data-title>{{ chart.charts.0.title }}</h2><span class="muted small" data-hint>{{ chart.charts.0.hint }}</span><div class="end" data-controls></div></header>
+<section class="card chart-card {{ class }}" data-chart{% if section_key %} data-dash-section="{{ section_key }}"{% endif %}{% if hidden %} hidden{% endif %}>
+  <header class="card-head">{% if chart.title_dropdown %}<div class="dropdown title-dd"><button type="button" class="card-title-btn dropdown-toggle" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"><span data-title role="heading" aria-level="2">{{ chart.charts.0.title }}</span></button><div class="dropdown-menu title-dd-menu" data-title-menu></div></div>{% else %}<h2 data-title>{{ chart.charts.0.title }}</h2>{% endif %}<span class="muted small" data-hint>{{ chart.charts.0.hint }}</span><div class="end" data-controls></div></header>
   <div class="card-body"><div data-body><noscript>Charts need JavaScript. The same figures are in Reports.</noscript></div>{% if own_table %}<div data-own-table hidden>{% include own_table %}</div>{% endif %}</div>
   {{ chart|json_script }}
 </section>
