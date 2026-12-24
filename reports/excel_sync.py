@@ -7,6 +7,7 @@ logged and tried again. Whatever was missed while the application was off is cau
 """
 import atexit
 import datetime
+import filecmp
 import io
 import json
 import logging
@@ -293,11 +294,18 @@ def _load():
 
 
 def back_up():
-    """Copy the workbook to the backups folder and delete the oldest copies."""
+    """Copy the workbook to the backups folder, unless the newest copy is the same, and delete the oldest copies.
+
+    A workbook that is open in Excel can't be replaced, so the same one comes here again at every new try.
+    """
     folder = settings.EXCEL_BACKUP_DIR
     _check_folder(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / f"excel-{_stamp()}.xlsx"
+    newest = max(folder.glob("excel-*.xlsx"), default=None)
+    if newest and filecmp.cmp(workbook_path(), newest, shallow=False):
+        return newest
+    while (target := folder / f"excel-{_stamp()}.xlsx").exists():  # never replace a backup
+        time.sleep(0.2)
     shutil.copy2(workbook_path(), target)
     for old in sorted(folder.glob("excel-*.xlsx"))[:-KEEP_BACKUPS]:
         old.unlink()

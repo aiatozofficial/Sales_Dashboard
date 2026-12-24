@@ -1,0 +1,31 @@
+# Render Blueprint, see "Render" in README.md. Quotes matter: YAML reads a bare on or off as true or false.
+services:
+  - type: web
+    name: sales-dashboard
+    runtime: python
+    region: singapore
+    plan: 0.5c-512mb  # a disk needs a paid plan
+    branch: main
+    autoDeployTrigger: "off"  # deploy by hand, after a backup
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    startCommand: bash render-start.sh
+    healthCheckPath: /login/
+    disk:
+      name: sales-data
+      mountPath: /var/data
+      sizeGB: 1  # can grow later, never shrink
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.10"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "off"
+      - key: BEHIND_PROXY
+        value: "on"
+      - key: DATABASE_URL
+        value: sqlite:////var/data/db.sqlite3
+      - key: EXCEL_SYNC_DIR
+        value: /var/data/excel
+      - key: EXCEL_BACKUP_DIR
+        value: /var/data/backups

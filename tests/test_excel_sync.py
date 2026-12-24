@@ -242,10 +242,45 @@ class ExcelSyncTests(WorkbookTestCase):
             (folder / name).write_bytes(b"x")
         stamps = [f"20270101-{number:06d}" for number in range(35)]
         with mock.patch.object(excel_sync, "_stamp", side_effect=stamps):
-            for _ in stamps:
+            for stamp in stamps:
+                excel_sync.workbook_path().write_text(stamp)
                 excel_sync.back_up()
         self.assertEqual(sorted(path.name for path in folder.glob("excel-*")), [f"excel-{stamp}.xlsx" for stamp in stamps[-30:]])
         self.assertTrue(all((folder / name).exists() for name in others))
+
+    def test_retries_while_the_workbook_is_open_make_one_backup(self):
+        excel_sync.sync()
+        original = excel_sync.workbook_path().read_bytes()
+        self.make_leads(1)
+        worker = excel_sync.Worker()
+        worker.pending, worker.backup = set(excel_sync.tracked_models()), True  # as after a start
+        folder = self.folder / "backups"
+        stamps = [f"20270101-{number:06d}" for number in range(9)]
+        with mock.patch.object(connection, "close"), mock.patch.object(excel_sync, "_stamp", side_effect=stamps):
+            with mock.patch("reports.excel_sync.os.replace", side_effect=PermissionError), self.assertLogs("excel_sync", "ERROR"):
+                for _ in range(5):
+                    self.assertFalse(worker.work())
+            backup, = folder.glob("excel-*")
+            self.assertEqual(backup.read_bytes(), original)
+            self.assertTrue(worker.work())  # closed in Excel
+            self.assertEqual((len(self.rows("Leads")), worker.pending), (1, set()))
+            self.assertEqual([path.read_bytes() for path in folder.glob("excel-*")], [original])
+            # The next change of the workbook is worth a backup again.
+            self.make_leads(1)
+            excel_sync.sync(backup=True)
+        self.assertEqual(len(list(folder.glob("excel-*"))), 2)
+        self.assertEqual(backup.read_bytes(), original)
+
+    def test_a_backup_is_never_replaced(self):
+        excel_sync.sync()
+        with mock.patch.object(excel_sync, "_stamp", side_effect=["1", "1", "1", "2"]):
+            first = excel_sync.back_up()
+            before = first.read_bytes()
+            self.make_leads(1)
+            excel_sync.sync()
+            second = excel_sync.back_up()
+        self.assertEqual((first.name, second.name), ("excel-1.xlsx", "excel-2.xlsx"))
+        self.assertEqual(first.read_bytes(), before)
 
     def test_id_used_again_before_a_synchronisation_saw_the_deletion(self):
         """A known limit: both records have one ID and nobody saw the first one go, so its row gets the new values."""
@@ -308,7 +343,7 @@ class IsolationTests(AppTestCase):
             copied.assert_not_called()
 
 
-class ProcessTests(SimpleTestCase):
+class ProcessTestCase(SimpleTestCase):
     """Real processes with a real SQLite file and the background thread, all in a temporary folder."""
 
     START = """
@@ -358,6 +393,8 @@ User.objects.create_superuser("a@x.test", "pw", full_name="A")
         self.assertEqual(process.returncode, status, errors)
         return output
 
+
+class ProcessTests(ProcessTestCase):
     def test_change_saved_just_before_a_crash_is_caught_up_by_the_next_start(self):
         self.finish(self.launch('add("lost"); os._exit(3)'), 3)
         self.assertEqual(self.finish(self.launch('print("lost" in names())')).strip(), "False")

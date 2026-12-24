@@ -44,7 +44,8 @@ def local_network_addresses():
 
 # The address the team uses, such as http://10.10.30.34:8000. Setup links and "Sign in at" use it, whatever
 # address the administrator happens to be using. Empty: the address of the administrator's own request.
-PUBLIC_URL = os.environ.get("PUBLIC_URL", "").strip().rstrip("/")
+# Render provides its own address, which counts unless PUBLIC_URL is set.
+PUBLIC_URL = (os.environ.get("PUBLIC_URL", "").strip() or os.environ.get("RENDER_EXTERNAL_URL", "").strip()).rstrip("/")
 if PUBLIC_URL and urlsplit(PUBLIC_URL).scheme not in ("http", "https"):
     raise ImproperlyConfigured("PUBLIC_URL must start with http:// or https://, for example http://10.10.30.34:8000")
 
@@ -107,10 +108,10 @@ TEMPLATES = [
     },
 ]
 
-# PostgreSQL is the intended database. SQLite is only a convenience for local development.
+# SQLite suits one server process with a disk of its own, as on Render. Use PostgreSQL for more than that.
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 if not DATABASE_URL and not DEBUG:
-    raise ImproperlyConfigured("Set DATABASE_URL to a PostgreSQL database when DEBUG is off.")
+    raise ImproperlyConfigured("Set DATABASE_URL when DEBUG is off, for example sqlite:////var/data/db.sqlite3 or a postgres:// address.")
 DATABASES = {
     "default": dj_database_url.parse(
         DATABASE_URL or f"sqlite:///{(BASE_DIR / 'db.sqlite3').as_posix()}",
@@ -118,6 +119,10 @@ DATABASES = {
         conn_health_checks=True,
     )
 }
+if DATABASES["default"]["ENGINE"].endswith("sqlite3"):
+    # Take the write lock when a transaction starts. SQLite otherwise refuses a transaction that has read before it writes
+    # with "database is locked" as soon as somebody else is writing, without waiting. timeout: seconds to wait for a turn.
+    DATABASES["default"]["OPTIONS"] = {"transaction_mode": "IMMEDIATE", "timeout": 60}
 
 AUTH_USER_MODEL = "accounts.User"
 AUTHENTICATION_BACKENDS = ["accounts.backends.AccountNameBackend"]

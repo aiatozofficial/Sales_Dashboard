@@ -64,6 +64,43 @@ within a few seconds (`reports/excel_sync.py`). The database stays the only sour
 - A new column or table appears by itself. Give a new table a worksheet name in `SHEETS`.
 - `.env`: `EXCEL_SYNC=off` turns it off, `EXCEL_SYNC_DIR` moves the folder. The last 30 copies are in `backups` (`EXCEL_BACKUP_DIR`).
 
+## Render
+
+`render.yaml` describes the service: one paid instance with a disk at `/var/data`, which holds the SQLite database, the
+workbook, its log and the backups. Everything else on Render is wiped at each deploy, so `render-start.sh` refuses to
+start when the disk is missing or a path points elsewhere.
+
+1. Render, New, Blueprint: choose the repository and the branch `main`. `SECRET_KEY` is generated there.
+2. The first start creates an empty database. In the Shell of the service: `python manage.py createsuperuser`.
+3. Try it with made-up data, restart the service, and check that the data is still there. Then stop using other copies:
+   they don't share data.
+4. Sign in with a wrong password once and read the address in the audit log. It must be your own public address. If it is
+   an address of Render, failed sign-ins of all people count together (`audit/services.py`).
+
+- Keep `--workers 1` and never add `--preload`: the thread that writes the workbook has to run once, inside the worker.
+- No access log is written, because it would contain password setup links.
+- Import large files outside working hours. While an import is saved, other people's changes wait.
+
+**Backups.** Every start and every 24 hours write a checked copy to `/var/data/backups` (the latest 30 are kept). They are
+on the same disk as the database, so **copy them to another place at least once a week, and before every deploy**. Add your
+SSH key to Render first, then, on your own computer, with the name and region shown under Connect, SSH:
+
+```powershell
+ssh YOUR_SERVICE@ssh.YOUR_REGION.render.com "cd /opt/render/project/src && python manage.py backup_database"
+scp -s -r YOUR_SERVICE@ssh.YOUR_REGION.render.com:/var/data/backups D:\sales-backups
+```
+
+Keep the copies encrypted and never in Git: they contain customer data. Try one regularly: point `DATABASE_URL` of a local
+copy of the project at it and sign in. Render advises against its own disk snapshots for recovering a database.
+
+**Restore.** Suspend other work, open the Shell, and keep the present file before replacing it:
+
+```bash
+cd /var/data && cp db.sqlite3 db-before-restore.sqlite3 && cp backups/sales-<date>.sqlite3 db-new.sqlite3 && mv db-new.sqlite3 db.sqlite3
+```
+
+Then restart the service at once. The workbook follows by itself.
+
 ## Where things are
 
 | Folder | Contents |
