@@ -1,5 +1,5 @@
 {% load static %}<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="ocean">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="{% static 'vendor/bootstrap.min.css' %}">
   <link rel="stylesheet" href="{% static 'vendor/bootstrap-icons.min.css' %}">
   <link rel="stylesheet" href="{% static 'css/app.css' %}?v=20261215j">
-  <script src="{% static 'js/theme.js' %}?v=20261215j"></script>
+  <script src="{% static 'js/theme.js' %}?v=20261224a"></script>
 </head>
 <body class="{% block body_class %}{% endblock %}">
   <div id="loading" aria-hidden="true"></div>
@@ -20,7 +20,7 @@
   {% block body %}{% endblock %}
   <script src="{% static 'vendor/bootstrap.bundle.min.js' %}"></script>
   <script src="{% static 'vendor/htmx.min.js' %}"></script>
-  <script src="{% static 'js/app.js' %}?v=20261215j"></script>
+  <script src="{% static 'js/app.js' %}?v=20261224a"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

@@ -626,9 +626,9 @@
   }
 
   // Theme switcher in Additional Settings
-  const THEME_LABELS = { light: "Light (Default)", dark: "Dark", ocean: "Ocean Blue", warm: "Warm Sand" };
+  const THEME_LABELS = { light: "Light", dark: "Dark", ocean: "Ocean Blue (Default)", warm: "Warm Sand" };
   function syncThemeUI(theme) {
-    const active = THEME_LABELS[theme] ? theme : "light";
+    const active = THEME_LABELS[theme] ? theme : "ocean";
     document.documentElement.dataset.theme = active;
     document.querySelectorAll("[data-theme-current]").forEach((el) => { el.textContent = THEME_LABELS[active]; });
     document.querySelectorAll("[data-theme-choice]").forEach((btn) => {
@@ -637,7 +637,7 @@
       btn.setAttribute("aria-pressed", String(on));
     });
   }
-  syncThemeUI(document.documentElement.dataset.theme || localStorage.getItem("appTheme") || "light");
+  syncThemeUI(document.documentElement.dataset.theme || localStorage.getItem("appTheme") || "ocean");
   document.addEventListener("click", (event) => {
     const btn = event.target.closest("[data-theme-choice]");
     if (!btn) return;
