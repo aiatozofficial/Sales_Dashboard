@@ -43,6 +43,7 @@ EMPLOYEE = [
         ("My performance", "graph-up", "workspace:performance", ()),
         ("Downloads", "download", "workspace:downloads", ()),
     ]),
+    ("Account", [("Settings", "gear", "workspace:settings", ())]),
 ]
 
 STAGE_STEPS = [

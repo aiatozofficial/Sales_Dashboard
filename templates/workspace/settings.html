@@ -1,0 +1,9 @@
+{% extends "workspace/base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-head"><h1>Settings</h1></div>
+<section class="card form-card"><div class="list-group list-group-flush">
+  {% include "partials/settings_password.html" %}
+  {% include "partials/settings_theme.html" %}
+</div></section>
+{% endblock %}

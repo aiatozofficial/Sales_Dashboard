@@ -1,0 +1,18 @@
+{# A row of the settings pages of administrators and employees. app.js applies the choice. #}
+<div class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
+  <div>
+    <span class="fw-semibold">Theme</span>
+    <div class="muted small">Current theme: <strong data-theme-current>Ocean Blue (Default)</strong></div>
+  </div>
+  <div class="dropdown">
+    <button type="button" class="btn btn-outline-secondary btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" data-theme-btn>
+      <i class="bi bi-palette" aria-hidden="true"></i> Change theme
+    </button>
+    <ul class="dropdown-menu dropdown-menu-end" role="menu" aria-label="Choose theme">
+      <li><button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3" data-theme-choice="light"><span><i class="bi bi-sun" aria-hidden="true"></i>Light</span><span class="theme-swatch theme-swatch-light" aria-hidden="true"></span></button></li>
+      <li><button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3" data-theme-choice="dark"><span><i class="bi bi-moon-stars" aria-hidden="true"></i>Dark</span><span class="theme-swatch theme-swatch-dark" aria-hidden="true"></span></button></li>
+      <li><button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3" data-theme-choice="ocean"><span><i class="bi bi-water" aria-hidden="true"></i>Ocean Blue (Default)</span><span class="theme-swatch theme-swatch-ocean" aria-hidden="true"></span></button></li>
+      <li><button type="button" class="dropdown-item d-flex align-items-center justify-content-between gap-3" data-theme-choice="warm"><span><i class="bi bi-brightness-high" aria-hidden="true"></i>Warm Sand</span><span class="theme-swatch theme-swatch-warm" aria-hidden="true"></span></button></li>
+    </ul>
+  </div>
+</div>

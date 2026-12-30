@@ -69,7 +69,7 @@ class RoleTests(AppTestCase):
             url = reverse(f"panel:{pattern.name}", kwargs=kwargs)
             self.assertEqual(self.client.get(url).status_code, 200, url)
         self.client.force_login(self.ann)
-        for name in ("dashboard", "leads", "follow_ups", "activity", "performance", "downloads"):
+        for name in ("dashboard", "leads", "follow_ups", "activity", "performance", "downloads", "settings"):
             self.assertEqual(self.client.get(reverse(f"workspace:{name}")).status_code, 200, name)
         self.assertEqual(self.client.get(reverse("workspace:lead_detail", args=[lead.pk])).status_code, 200)
 
