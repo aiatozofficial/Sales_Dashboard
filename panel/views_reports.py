@@ -1,17 +1,22 @@
 import logging
+import tempfile
+import zipfile
 
 from django.conf import settings
 from django.contrib import messages
 from django.http import FileResponse, Http404
-from django.shortcuts import redirect
+from django.shortcuts import get_object_or_404, redirect
+from django.template.defaultfilters import pluralize
 from django.urls import reverse
 
+from accounts.models import User
 from accounts.permissions import admin_required, super_admin_required
 from audit.services import record
 from config.web import render_results
-from reports import excel_sync
+from reports import catalog, excel_sync
 from reports.catalog import CATEGORIES, REPORTS, ReportForm
-from reports.exporters import FORMATS, TooManyRows, display, export
+from reports.exporters import FORMATS, TooManyRows, display, export, file_name, to_pdf, to_xlsx, xlsx_file
+from reports.periods import PeriodForm
 
 PREVIEW_ROWS = 50
 
@@ -63,6 +68,52 @@ def download(request, key):
     record(request.user, "report.downloaded", None, f"Downloaded “{definition.title}” ({file_format})",
            metadata={"filters": prepared.filter_summary}, request=request)
     return response
+
+
+def _employee_file_name(user):
+    return file_name(f"{user.profile.employee_id} {user.full_name} report")
+
+
+@admin_required
+def employee_report(request, pk):
+    """Everything about one employee in one file: results, leads, interactions and follow-ups."""
+    user = get_object_or_404(User.objects.employees().select_related("profile"), pk=pk)
+    form, file_format = PeriodForm(request.GET), request.GET.get("format", "xlsx")
+    if file_format not in ("xlsx", "pdf") or not form.is_valid():
+        messages.error(request, "Check the dates and choose a download format.")
+        return redirect("panel:employee_detail", pk=pk)
+    period, name = form.get_period(), _employee_file_name(user)
+    parts = catalog.employee_report(user, period)
+    try:
+        response = to_xlsx(*parts, filename=name) if file_format == "xlsx" else to_pdf(*parts, filename=name, name=f"Report of {user.full_name}")
+    except TooManyRows as error:
+        messages.error(request, str(error))
+        return redirect(f"{reverse('panel:employee_detail', args=[pk])}?{request.GET.urlencode()}")
+    record(request.user, "report.downloaded", user, f"Downloaded the report of {user} ({file_format})",
+           metadata={"filters": f"Period: {period}"}, request=request)
+    return response
+
+
+@admin_required
+def employee_reports(request):
+    """The same for every employee, as separate Excel files in one ZIP file."""
+    people, form = list(User.objects.employees().select_related("profile")), PeriodForm(request.GET, default="all")
+    if not people or not form.is_valid():
+        messages.error(request, "Check the dates." if people else "There are no employees yet.")
+        return redirect("panel:employees")
+    period, used = form.get_period(), set()
+    output = tempfile.SpooledTemporaryFile(max_size=5 * 1024 * 1024)
+    with zipfile.ZipFile(output, "w", zipfile.ZIP_STORED) as archive:  # .xlsx files are compressed already
+        for user in people:
+            name = _employee_file_name(user)
+            name = f"{name}-{user.pk}" if name in used else name
+            used.add(name)
+            with xlsx_file(catalog.employee_report(user, period)) as book:
+                archive.writestr(f"{name}.xlsx", book.read())
+    output.seek(0)
+    record(request.user, "report.downloaded", None, f"Downloaded the reports of {len(people)} employee{pluralize(len(people))} as separate files",
+           metadata={"filters": f"Period: {period}"}, request=request)
+    return FileResponse(output, as_attachment=True, filename=f"{file_name('employee reports')}.zip", content_type="application/zip")
 
 
 @super_admin_required

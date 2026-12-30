@@ -8,6 +8,7 @@
     <button type="button" class="btn btn-outline-secondary" data-copy-text="{{ lead.phone }}" title="Copy {{ lead.phone }}"><i class="bi bi-copy" aria-hidden="true"></i> Copy phone</button>
     {% with wa=lead.phone|whatsapp_url %}{% if wa %}<a class="btn btn-outline-secondary btn-wa-outline" href="{{ wa }}" target="_blank" rel="noopener noreferrer"><i class="bi bi-whatsapp" aria-hidden="true"></i> WhatsApp</a>{% endif %}{% endwith %}
     <a class="btn btn-outline-secondary" href="tel:{{ lead.phone }}"><i class="bi bi-telephone" aria-hidden="true"></i> Call</a>
+    {% if not lead.is_closed %}<a class="btn btn-outline-danger" href="#close"><i class="bi bi-x-circle" aria-hidden="true"></i> Close lead</a>{% endif %}
     <a class="btn btn-primary" href="#log"><i class="bi bi-plus-lg" aria-hidden="true"></i> Log interaction</a>
   </div>
 </div>
@@ -28,7 +29,9 @@
   <div><strong class="{% if pending.is_overdue %}late{% endif %}">{% if pending.is_overdue %}Follow-up overdue by {{ pending.due_at|timesince }}{% else %}Next follow-up{% endif %}</strong>: {{ pending.due_at|date:"l, d M Y, g:i A" }}{% if pending.remarks %}<div class="muted small">{{ pending.remarks|truncatechars:180 }}</div>{% endif %}</div>
   <div class="end d-flex gap-2"><a class="btn btn-sm btn-primary" href="#complete">Complete</a><a class="btn btn-sm btn-outline-secondary" href="#follow-up">Reschedule</a></div>
 </div>
-{% elif lead.assigned_to_id and not lead.is_closed %}
+{% elif lead.is_closed %}
+<div class="notice"><i class="bi bi-check-circle" aria-hidden="true"></i><span><strong>This lead is closed: {{ lead.get_status_display }}.</strong> <span class="muted">No follow-up is needed.</span></span></div>
+{% elif lead.assigned_to_id %}
 <div class="notice"><i class="bi bi-calendar-event" aria-hidden="true"></i><span class="muted">No follow-up scheduled</span><a class="btn btn-sm btn-outline-secondary end" href="#follow-up">Schedule follow-up</a></div>
 {% endif %}
 
@@ -73,7 +76,8 @@
         <li class="{{ e.kind }}" data-group="{% if e.kind == 'activity' %}conversations{% elif e.kind == 'follow_up' or e.kind == 'follow_up_closed' %}follow-ups{% else %}ownership{% endif %}"><span class="icon"><i class="bi bi-{{ e.icon }}" aria-hidden="true"></i></span>
           <div><div class="d-flex flex-wrap gap-1 column-gap-3"><strong>{{ e.title }}</strong><span class="muted small ms-auto">{{ e.at|date:"d M Y, g:i A" }}</span></div>
             {% if e.body %}<div class="prewrap {% if e.kind == 'activity' %}said{% endif %}">{{ e.body }}</div>{% endif %}
-            <div class="muted small">{% if e.actor %}By {{ e.actor }}{% endif %}{% if e.activity.new_status %}{% if e.actor %}. {% endif %}Status: {{ e.activity.get_previous_status_display }} <i class="bi bi-arrow-right" aria-hidden="true"></i><span class="visually-hidden">to</span> <strong>{{ e.activity.get_new_status_display }}</strong>{% endif %}</div>
+            <div class="muted small">{% if e.actor %}By {{ e.actor }}{% endif %}{% if e.activity.new_status %}{% if e.actor %}. {% endif %}Status: {{ e.activity.get_previous_status_display }} <i class="bi bi-arrow-right" aria-hidden="true"></i><span class="visually-hidden">to</span> <strong>{{ e.activity.get_new_status_display }}</strong>{% endif %}{% if e.activity.remarks_edited_at %} · <span title="{{ e.activity.remarks_edited_at|date:'d M Y, g:i A' }}">Edited</span>{% endif %}</div>
+            {% if e.activity and user.is_admin or e.activity and e.activity.performed_by_id == user.pk %}<details class="edit-remarks"><summary>Edit remarks</summary><form class="mt-2" method="post" action="{{ request.path }}">{% csrf_token %}<input type="hidden" name="action" value="edit_remarks"><input type="hidden" name="activity" value="{{ e.activity.pk }}"><label class="visually-hidden" for="remarks_{{ e.activity.pk }}">Remarks</label><textarea class="form-control mb-2" id="remarks_{{ e.activity.pk }}" name="remarks" rows="3" maxlength="2000" required>{{ e.activity.remarks }}</textarea><button class="btn btn-sm btn-primary">Save remarks</button></form></details>{% endif %}
           </div></li>
       {% endfor %}
       </ol>
@@ -113,6 +117,20 @@
     <button class="btn btn-primary w-100">{% if pending %}Reschedule{% else %}Schedule{% endif %}</button>
   </form>
 </div>
+{% endif %}
+
+{% if not lead.is_closed %}
+<div class="modal fade" tabindex="-1" id="close-panel" aria-labelledby="close-title" {% if close_form.errors %}data-has-errors="#close"{% endif %}><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{{ request.path }}">{% csrf_token %}
+  <div class="modal-header"><h2 class="modal-title" id="close-title">Close lead</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+  <div class="modal-body">
+    <input type="hidden" name="action" value="close">
+    <p class="muted">For a lead that needs no more follow-up. This is not counted as a call.{% if pending %} The pending follow-up will be cancelled.{% endif %}</p>
+    {% include "partials/form_errors.html" with form=close_form %}
+    {% include "partials/field.html" with field=close_form.reason %}
+    {% include "partials/field.html" with field=close_form.remarks class="mb-0" %}
+  </div>
+  <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-danger">Close lead</button></div>
+</form></div></div>
 {% endif %}
 
 {% if user.is_admin %}

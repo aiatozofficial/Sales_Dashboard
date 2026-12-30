@@ -428,7 +428,7 @@ def _employee_sources(filters):
 def _productivity(filters):
     rows = []
     days = dict(
-        LeadActivity.objects.filter(filters.period.q("interaction_at")).order_by().values_list("performed_by")
+        LeadActivity.objects.filter(metrics.IS_INTERACTION, filters.period.q("interaction_at")).order_by().values_list("performed_by")
         .annotate(days=Count(TruncDate("interaction_at"), distinct=True))
     )
     for r in metrics.employee_metrics(filters.period, _people(filters)):
@@ -441,6 +441,26 @@ def _productivity(filters):
                      r["connect_rate"], r["interactions"], per_day(r["interactions"]), per_day(r["contacted"])])
     return ["Employee ID", "Employee", "Days with activity", "Calls attempted", "Calls per day", "Connection rate %",
             "All interactions", "Interactions per day", "Leads contacted per day"], rows, None
+
+
+# --- Everything about one employee ------------------------------------------
+
+
+def employee_report(user, period):
+    """The parts of the complete report of one employee, in the order in which they are read."""
+    figures, profile, note = metrics.one_employee_metrics(user, period), user.profile, f"{user.full_name}. Period: {period}"
+    summary = [
+        ["Employee", user.full_name], ["Employee ID", profile.employee_id], ["Email", user.email],
+        ["Department", profile.department], ["Designation", profile.designation],
+        ["Account", "Active" if user.is_active else "Inactive"], ["Period", str(period)],
+        *([label, figures[name]] for name, label in metrics.COLUMNS.items()),
+    ]
+    parts = [Report("Summary", ["Measure", "Value"], summary, None, note)]
+    for key, title in ((f"performance-{metrics.automatic_unit(period)}", ""), ("leads", "Leads received"), ("activity", "Activity history"), ("followups-all", "Follow-ups")):
+        part = REPORTS[key].prepare(Filters(period=period, employee=user))
+        part.title, part.filter_summary = title or part.title, note
+        parts.append(part)
+    return parts
 
 
 # --- Filter form ------------------------------------------------------------

@@ -23,7 +23,7 @@
   <div><dt>Email</dt><dd>{{ person.email }}</dd></div><div><dt>Phone</dt><dd>{{ person.profile.phone|default:"–" }}</dd></div>
   <div><dt>Joined</dt><dd>{{ person.profile.joining_date|date:"d M Y"|default:"–" }}</dd></div><div><dt>Last sign-in</dt><dd>{{ person.last_login|date:"d M Y, g:i A"|default:"Never" }}</dd></div>
 </dl></div></section>
-<div class="page-head"><h2>Performance</h2><div class="actions"><a class="btn btn-outline-secondary" data-keep-query href="{% url 'panel:productivity_person' person.pk %}"><i class="bi bi-speedometer2" aria-hidden="true"></i> Productivity</a>{% include "partials/period.html" with class="inline" %}</div></div>
+<div class="page-head"><h2>Performance</h2><div class="actions"><a class="btn btn-outline-secondary" data-keep-query href="{% url 'panel:productivity_person' person.pk %}"><i class="bi bi-speedometer2" aria-hidden="true"></i> Productivity</a><div class="dropdown"><button class="btn btn-outline-secondary" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-download" aria-hidden="true"></i> Download report</button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="{% url 'panel:employee_report' person.pk %}{% querystring format='xlsx' %}">Excel (.xlsx)</a></li><li><a class="dropdown-item" href="{% url 'panel:employee_report' person.pk %}{% querystring format='pdf' %}">PDF (.pdf)</a></li></ul></div>{% include "partials/period.html" with class="inline" %}</div></div>
 <div id="live" data-live="whole">
 <h2 class="section-title">In this period <span class="muted small">{{ period }}</span></h2>
 {% include "partials/performance_metrics.html" %}
