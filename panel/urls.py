@@ -20,6 +20,8 @@ urlpatterns = [
     # People
     path("employees/", views_people.employees, name="employees"),
     path("employees/new/", views_people.employee_create, name="employee_create"),
+    path("employees/reports/", views_reports.employee_reports, name="employee_reports"),
+    path("employees/<int:pk>/report/", views_reports.employee_report, name="employee_report"),
     path("employees/<int:pk>/", views_people.employee_detail, name="employee_detail"),
     path("employees/<int:pk>/edit/", views_people.employee_edit, name="employee_edit"),
     path("employees/<int:pk>/release-leads/", views_people.employee_release, name="employee_release"),

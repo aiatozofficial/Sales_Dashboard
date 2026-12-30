@@ -1,14 +1,15 @@
 """Recording interactions and follow-ups. A lead's status changes only through log_activity."""
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from audit.services import record
 from leads.models import CLOSED_STATUSES, Lead, LeadStatus
 
-from .models import CONNECTED_CALL_OUTCOMES, REACHED_OUTCOMES, ActivityType, FollowUp, LeadActivity
+from .models import CONNECTED_CALL_OUTCOMES, REACHED_OUTCOMES, ActivityType, FollowUp, LeadActivity, Outcome
 
 
 def _lock_lead(lead_id, user):
@@ -92,6 +93,42 @@ def log_activity(
     return activity
 
 
+# Why a lead needs no more work. Converted is a result of a conversation, so it is logged with one.
+CLOSE_REASONS = [LeadStatus.INVALID, LeadStatus.NOT_INTERESTED, LeadStatus.LOST]
+
+
+@transaction.atomic
+def close_lead(lead_id, *, user, reason, remarks=""):
+    """End the work on a lead without an interaction: no call is counted and a pending follow-up is cancelled."""
+    if reason not in CLOSE_REASONS:
+        raise ValidationError("Choose why the lead is closed.")
+    if _lock_lead(lead_id, user).status in CLOSED_STATUSES:
+        raise ValidationError("This lead is already closed.")
+    return log_activity(lead_id, user=user, activity_type=ActivityType.OTHER, outcome=Outcome.CLOSED,
+                        interaction_at=timezone.now(), remarks=remarks, new_status=reason)
+
+
+@transaction.atomic
+def edit_remarks(activity_id, *, lead_id, user, remarks, request=None):
+    """Correct the remarks of an interaction in place. Nothing else changes; the audit log keeps the old wording."""
+    lead = _lock_lead(lead_id, user)
+    activity = lead.activities.filter(pk=activity_id).first()
+    if activity is None or not (user.is_admin or activity.performed_by_id == user.pk):
+        raise PermissionDenied
+    old = activity.remarks
+    if remarks == old:
+        return False
+    lead.activities.filter(pk=activity.pk).update(remarks=remarks, remarks_edited_at=timezone.now())
+    if old:
+        # log_activity copied the remarks to the follow-ups it planned and closed.
+        lead.follow_ups.filter(remarks=old, due_at=activity.next_follow_up_at).update(remarks=remarks)
+        around = (activity.recorded_at - timedelta(minutes=1), activity.recorded_at + timedelta(minutes=1))
+        lead.follow_ups.filter(closing_remarks=old, closed_by=activity.performed_by_id, closed_at__range=around).update(closing_remarks=remarks)
+    record(user, "lead.remarks_edited", lead, f"Edited the remarks of an interaction with {lead}",
+           metadata={"changes": {"Remarks": [old, remarks]}}, request=request)
+    return True
+
+
 @dataclass
 class TimelineEvent:
     at: datetime
@@ -132,9 +169,8 @@ def lead_timeline(lead):
             )
 
     for item in lead.activities.select_related("performed_by", "completed_follow_up"):
-        title = f"{item.get_activity_type_display()}: {item.get_outcome_display()}"
         events.append(
-            TimelineEvent(item.interaction_at, "activity", ACTIVITY_ICONS[item.activity_type], title,
+            TimelineEvent(item.interaction_at, "activity", "x-circle" if item.outcome == Outcome.CLOSED else ACTIVITY_ICONS[item.activity_type], item.title,
                           item.performed_by, item.remarks, item)
         )
 

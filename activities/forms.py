@@ -7,13 +7,16 @@ from accounts.forms import DateTimeInput, StyledFormMixin
 from leads.models import CLOSED_STATUSES, LeadStatus
 
 from .models import OUTCOMES_BY_TYPE, ActivityType, Outcome
+from .services import CLOSE_REASONS
+
+CLOSING_HELP = "Invalid, Not Interested and Lost close the lead. It then needs no next follow-up."
 
 
 class ActivityForm(StyledFormMixin, forms.Form):
     activity_type = forms.ChoiceField(label="Type", choices=ActivityType.choices)
     outcome = forms.ChoiceField(choices=Outcome.choices)
     interaction_at = forms.DateTimeField(label="When it happened", widget=DateTimeInput())
-    new_status = forms.ChoiceField(label="Lead status", choices=LeadStatus.choices)
+    new_status = forms.ChoiceField(label="Lead status", choices=LeadStatus.choices, help_text=CLOSING_HELP)
     remarks = forms.CharField(
         label="Conversation remarks", max_length=2000, widget=forms.Textarea(attrs={"rows": 3})
     )
@@ -68,12 +71,24 @@ class FollowUpForm(StyledFormMixin, forms.Form):
         return value
 
 
+class CloseLeadForm(StyledFormMixin, forms.Form):
+    reason = forms.ChoiceField(label="Why is it closed?", choices=[
+        ("", "Choose a reason"), *((status.value, "Invalid - not a genuine lead" if status == LeadStatus.INVALID else status.label) for status in CLOSE_REASONS),
+    ])
+    remarks = forms.CharField(required=False, max_length=2000, widget=forms.Textarea(attrs={"rows": 3}))
+
+
+class EditRemarksForm(forms.Form):
+    activity = forms.IntegerField()
+    remarks = forms.CharField(max_length=2000, error_messages={"required": "Remarks can't be empty."})
+
+
 class QuickCompleteFollowUpForm(StyledFormMixin, forms.Form):
     """Compact form for completing a pending follow-up directly from a listing or dashboard."""
 
     activity_type = forms.ChoiceField(label="Type", choices=ActivityType.choices)
     outcome = forms.ChoiceField(choices=Outcome.choices)
-    new_status = forms.ChoiceField(label="Lead status", choices=LeadStatus.choices)
+    new_status = forms.ChoiceField(label="Lead status", choices=LeadStatus.choices, help_text=CLOSING_HELP)
     remarks = forms.CharField(label="Outcome remarks", max_length=2000, widget=forms.Textarea(attrs={"rows": 3}))
     next_follow_up_at = forms.DateTimeField(label="Schedule next follow-up", required=False, widget=DateTimeInput())
 

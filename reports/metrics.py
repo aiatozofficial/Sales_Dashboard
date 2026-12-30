@@ -28,11 +28,12 @@ from django.db.models.functions import TruncDate, TruncMonth, TruncQuarter, Trun
 from django.utils import timezone
 
 from accounts.models import User
-from activities.models import CONNECTED_CALL_OUTCOMES, OUTCOMES_BY_TYPE, ActivityType, FollowUp, LeadActivity
+from activities.models import CONNECTED_CALL_OUTCOMES, OUTCOMES_BY_TYPE, ActivityType, FollowUp, LeadActivity, Outcome
 from leads.models import CLOSED_STATUSES, Lead, LeadAssignment, LeadStatus
 
 from .periods import Period
 
+IS_INTERACTION = ~Q(outcome=Outcome.CLOSED)  # closing a lead contacts nobody
 IS_CALL = Q(activity_type=ActivityType.CALL)
 IS_CONNECTION = IS_CALL & Q(outcome__in=CONNECTED_CALL_OUTCOMES)
 BECAME_QUALIFIED = Q(new_status=LeadStatus.QUALIFIED)
@@ -60,8 +61,8 @@ def _activity_counts():
     return {
         "calls": Count("pk", filter=IS_CALL),
         "connections": Count("pk", filter=IS_CONNECTION),
-        "interactions": Count("pk"),
-        "contacted": Count("lead", distinct=True),
+        "interactions": Count("pk", filter=IS_INTERACTION),
+        "contacted": Count("lead", distinct=True, filter=IS_INTERACTION),
         "connected_leads": Count("lead", distinct=True, filter=IS_CONNECTION),
     }
 
@@ -214,7 +215,7 @@ def call_outcomes(period, employee=None):
 
 
 def _logged(period, employee):
-    activities = LeadActivity.objects.filter(period.q("interaction_at"))
+    activities = LeadActivity.objects.filter(IS_INTERACTION, period.q("interaction_at"))
     return activities.filter(performed_by=employee) if employee else activities
 
 
@@ -223,7 +224,7 @@ def funnel(period):
     history = LeadActivity.objects.filter(lead=OuterRef("pk"))
     return Lead.objects.filter(period.q("created_at")).aggregate(
         received=Count("pk"),
-        contacted=Count("pk", filter=Exists(history)),
+        contacted=Count("pk", filter=Exists(history.filter(IS_INTERACTION))),
         qualified=Count("pk", filter=Exists(history.filter(BECAME_QUALIFIED)) | Exists(history.filter(BECAME_CONVERTED))),
         converted=Count("pk", filter=Exists(history.filter(BECAME_CONVERTED))),
     )

@@ -123,7 +123,8 @@ Charts: `reports/charts.py` describes each chart once, with its figures and the 
 Rules worth keeping when extending it:
 
 - Lead lookups for users start from `Lead.objects.visible_to(user)`.
-- Ownership changes only in `leads/services.py`; status changes only in `activities.services.log_activity`.
+- Ownership changes only in `leads/services.py`; status changes only in `activities.services`
+  (`log_activity`, and `close_lead` for a lead that needs no more work).
 - Performance figures come only from `reports/metrics.py`.
 - `objects` of leads, assignments, interactions and follow-ups leaves out leads deleted from the dashboard;
   `Lead.all_objects` has every lead. A `Count("leads")` of another model must filter `leads__removed_at` itself.
@@ -149,6 +150,12 @@ and Lost leads. The former `/manage/performance/` address leads there with its f
   if that one is complete.
 - The filters `attention`, `became`, `since`, `until` and `credited` of the lead list serve these links.
 
+## Report of one employee
+
+**Employees > Report** downloads everything about one person: summary, results over time, the leads they hold that were received in the period, interactions and
+follow-ups. The employee's own page offers it for a chosen period, as Excel or PDF. **Employees > Download** gives one Excel
+file per employee in a ZIP file. `reports.catalog.employee_report` lists the parts.
+
 ## How figures are defined
 
 - **Successful connection**: a phone call in which the customer was reached, including "asked to call back".
@@ -156,6 +163,10 @@ and Lost leads. The former `/manage/performance/` address leads there with its f
   moment, even if an administrator records the change. A conversion stops counting if the lead later leaves Converted.
 - **Connected leads**: different leads reached by phone; successful connections counts the calls. **Leads contacted**
   counts leads with any logged interaction, answered or not.
+- **Close lead** ends a lead as Invalid, Not Interested or Lost without an interaction. It counts under Lost or Invalid, but
+  not as a call, interaction, contacted lead or first response. A pending follow-up is cancelled.
+- **Edit remarks** corrects an interaction in place and changes no figure. The person who logged it and administrators can
+  do it while they have access to the lead. It is marked as edited, and the audit log keeps the old wording.
 - **First response**: from the assignment to the first interaction the present owner recorded, in clock hours. It uses
   the time of recording, so dating an interaction back changes nothing. After a reassignment the new owner's time starts
   again. The median covers only answered leads, so it is always shown with "x of y leads".

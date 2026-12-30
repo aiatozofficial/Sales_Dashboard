@@ -141,7 +141,7 @@
   });
 
   // Side panels and dialogs of the lead page. They open from links such as #log, also when arriving from another page.
-  const panels = { "#log": "log-panel", "#complete": "log-panel", "#follow-up": "follow-up-panel", "#assign": "assign-panel" };
+  const panels = { "#log": "log-panel", "#complete": "log-panel", "#follow-up": "follow-up-panel", "#assign": "assign-panel", "#close": "close-panel" };
   function openPanel(hash, opener) {
     const node = document.getElementById(panels[hash]);
     if (!node) return false;

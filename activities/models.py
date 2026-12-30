@@ -29,6 +29,8 @@ class Outcome(models.TextChoices):
     MEETING_HELD = "MEETING_HELD", "Meeting held"
     NO_SHOW = "NO_SHOW", "Customer did not attend"
     DONE = "DONE", "Completed"
+    # Recorded by close_lead only. Nobody was contacted, so it never counts as an interaction.
+    CLOSED = "CLOSED", "Closed, no follow-up needed"
 
 
 OUTCOMES_BY_TYPE = {
@@ -137,11 +139,11 @@ class LeadActivityQuerySet(models.QuerySet):
         Coalesce keeps the database from looking up all interactions of the person, who can have thousands, instead of
         the few of the lead.
         """
-        return self.annotate(who=Coalesce("performed_by", 0, output_field=BigIntegerField())).filter(lead=lead, who=person)
+        return self.annotate(who=Coalesce("performed_by", 0, output_field=BigIntegerField())).filter(lead=lead, who=person).exclude(outcome=Outcome.CLOSED)
 
 
 class LeadActivity(models.Model):
-    """One customer interaction. Immutable: corrections are made by logging another activity."""
+    """One customer interaction. Only its remarks can be corrected, with activities.services.edit_remarks."""
 
     lead = models.ForeignKey("leads.Lead", on_delete=models.CASCADE, related_name="activities")
     # Who carried out and recorded the interaction. Calls are credited to this person.
@@ -156,6 +158,7 @@ class LeadActivity(models.Model):
     interaction_at = models.DateTimeField()
     recorded_at = models.DateTimeField(default=timezone.now)
     remarks = models.TextField()
+    remarks_edited_at = models.DateTimeField(null=True, blank=True)
     # Both are blank when the interaction did not change the status.
     previous_status = models.CharField(max_length=20, choices=LeadStatus.choices, blank=True)
     new_status = models.CharField(max_length=20, choices=LeadStatus.choices, blank=True)
@@ -175,6 +178,12 @@ class LeadActivity(models.Model):
             models.Index(fields=["interaction_at"]),
             models.Index(fields=["new_status", "interaction_at"]),
         ]
+
+    @property
+    def title(self):
+        if self.outcome == Outcome.CLOSED:
+            return "Lead closed, no follow-up needed"
+        return f"{self.get_activity_type_display()}: {self.get_outcome_display()}"
 
     def save(self, *args, **kwargs):
         if self.pk:

@@ -38,7 +38,7 @@ def _planned():
 def team_updates(limit=12):
     updates = [
         Update(f"a{a.pk}", a.recorded_at, ACTIVITY_ICONS[a.activity_type], a.performed_by, a.lead,
-               f"{a.get_activity_type_display()}: {a.get_outcome_display()}{', follow-up completed' if a.completed_follow_up_id else ''}", a.remarks,
+               f"{a.title}{', follow-up completed' if a.completed_follow_up_id else ''}", a.remarks,
                (a.get_previous_status_display(), a.get_new_status_display()) if a.new_status else (), a.next_follow_up_at)
         for a in LeadActivity.objects.select_related("performed_by", "lead").order_by("-recorded_at", "-pk")[:limit]
     ]

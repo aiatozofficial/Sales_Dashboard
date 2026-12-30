@@ -731,6 +731,7 @@ button.key.is-off { opacity: 0.45; text-decoration: line-through; }
 .timeline > li:not(:last-child)::before { content: ""; position: absolute; left: 15.5px; top: 32px; bottom: 0; width: 1px; background: var(--line); }
 .timeline .icon { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--neutral-soft); color: var(--neutral); }
 .timeline .said { margin: var(--space-1) 0; padding: var(--space-2) var(--space-3); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius); }
+.timeline .edit-remarks summary { width: max-content; color: var(--brand-strong); font-size: var(--text-sm); cursor: pointer; }
 .timeline .activity .icon { background: var(--brand-soft); color: var(--brand-strong); }
 .form-card { max-width: 880px; }
 

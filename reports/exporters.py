@@ -20,7 +20,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import Image, LongTable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image, LongTable, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 NAVY = "0B2E42"
 LOGO = settings.BASE_DIR / "static" / "img" / "logo.png"
@@ -54,7 +54,7 @@ class _Echo:
         return value
 
 
-def to_csv(report, filename):
+def to_csv(report, *, filename):
     writer = csv.writer(_Echo())
 
     def lines():
@@ -68,8 +68,7 @@ def to_csv(report, filename):
     return response
 
 
-def to_xlsx(report, filename):
-    workbook = Workbook(write_only=True)
+def _add_sheet(workbook, report):
     sheet = workbook.create_sheet(re.sub(r"[\[\]:*?/\\]", " ", report.title)[:31])
     sheet.freeze_panes = "A2"
     for index, name in enumerate(report.columns, start=1):
@@ -101,12 +100,23 @@ def to_xlsx(report, filename):
     sheet.append([header(name) for name in report.columns])
     for row in report.rows():
         sheet.append([body(value) for value in row])
+
+
+def xlsx_file(reports):
+    """One workbook with a worksheet for each report."""
+    workbook = Workbook(write_only=True)
+    for report in reports:
+        _add_sheet(workbook, report)
     # Large workbooks spill to disk instead of staying in memory.
     output = tempfile.SpooledTemporaryFile(max_size=5 * 1024 * 1024)
     workbook.save(output)
     output.seek(0)
+    return output
+
+
+def to_xlsx(*reports, filename):
     return FileResponse(
-        output, as_attachment=True, filename=f"{filename}.xlsx",
+        xlsx_file(reports), as_attachment=True, filename=f"{filename}.xlsx",
         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 
@@ -119,13 +129,38 @@ def _pdf_fonts():
     return "ReportFont", "ReportFont"
 
 
-def to_pdf(report, filename):
-    if report.count() > settings.PDF_MAX_ROWS:
+def to_pdf(*reports, filename, name=""):
+    """One document. Each report starts on a new page. name: the title of the whole, if there are several."""
+    total = sum(report.count() for report in reports)
+    if total > settings.PDF_MAX_ROWS:
         raise TooManyRows(
-            f"This report has {report.count():,} rows. PDF is limited to {settings.PDF_MAX_ROWS:,}; "
+            f"This report has {total:,} rows. PDF is limited to {settings.PDF_MAX_ROWS:,}; "
             "choose Excel or CSV, or narrow the filters."
         )
     regular, bold = _pdf_fonts()
+    page, name = landscape(A4), name or reports[0].title
+
+    def footer(canvas, document):
+        canvas.saveState()
+        canvas.setFont(regular, 8)
+        canvas.setFillColor(colors.HexColor("#526A78"))
+        canvas.drawString(12 * mm, 8 * mm, name)
+        canvas.drawRightString(page[0] - 12 * mm, 8 * mm, f"Page {document.page}")
+        canvas.restoreState()
+
+    story = []
+    for report in reports:
+        story += [*([PageBreak()] if story else []), *_pdf_section(report, page, regular, bold)]
+    output = io.BytesIO()
+    SimpleDocTemplate(
+        output, pagesize=page, title=name, leftMargin=12 * mm, rightMargin=12 * mm,
+        topMargin=12 * mm, bottomMargin=15 * mm,
+    ).build(story, onFirstPage=footer, onLaterPages=footer)
+    output.seek(0)
+    return FileResponse(output, as_attachment=True, filename=f"{filename}.pdf", content_type="application/pdf")
+
+
+def _pdf_section(report, page, regular, bold):
     size = 8 if len(report.columns) <= 9 else 6.5 if len(report.columns) <= 13 else 5.5
     cell = ParagraphStyle("cell", fontName=regular, fontSize=size, leading=size * 1.25, splitLongWords=True)
     head = ParagraphStyle("head", parent=cell, fontName=bold, textColor=colors.white)
@@ -133,7 +168,6 @@ def to_pdf(report, filename):
     note = ParagraphStyle("note", fontName=regular, fontSize=9, leading=12, textColor=colors.HexColor("#526A78"))
 
     texts = [[display(value)[:600] for value in row] for row in report.rows()]
-    page = landscape(A4)
     available = page[0] - 24 * mm
     # Width follows the longest word (so headings don't break) and the typical content length.
     weights = []
@@ -155,14 +189,6 @@ def to_pdf(report, filename):
         ("TOPPADDING", (0, 0), (-1, -1), 2.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.5),
     ]))
 
-    def footer(canvas, document):
-        canvas.saveState()
-        canvas.setFont(regular, 8)
-        canvas.setFillColor(colors.HexColor("#526A78"))
-        canvas.drawString(12 * mm, 8 * mm, report.title)
-        canvas.drawRightString(page[0] - 12 * mm, 8 * mm, f"Page {document.page}")
-        canvas.restoreState()
-
     rows = len(texts)
     heading = [
         Paragraph(escape(report.title), title),
@@ -170,25 +196,22 @@ def to_pdf(report, filename):
         Paragraph(f"{rows:,} row{'' if rows == 1 else 's'}. Generated {display(timezone.now())}", note),
     ]
     logo = Image(LOGO, height=17 * mm, width=17 * mm * 572 / 371, mask="auto")
-    story = [
+    return [
         Table([[heading, logo]], colWidths=[available - 32 * mm, 32 * mm], style=[
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("ALIGN", (1, 0), (1, 0), "RIGHT"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
             ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]),
         Spacer(1, 5 * mm),
         table if texts else Paragraph("No records match these filters.", note),
     ]
-    output = io.BytesIO()
-    SimpleDocTemplate(
-        output, pagesize=page, title=report.title, leftMargin=12 * mm, rightMargin=12 * mm,
-        topMargin=12 * mm, bottomMargin=15 * mm,
-    ).build(story, onFirstPage=footer, onLaterPages=footer)
-    output.seek(0)
-    return FileResponse(output, as_attachment=True, filename=f"{filename}.pdf", content_type="application/pdf")
 
 
 WRITERS = {"csv": to_csv, "xlsx": to_xlsx, "pdf": to_pdf}
 
 
+def file_name(title):
+    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
+    return f"{slug}-{timezone.localdate():%Y-%m-%d}"
+
+
 def export(report, file_format):
-    slug = re.sub(r"[^a-z0-9]+", "-", report.title.lower()).strip("-")
-    return WRITERS[file_format](report, f"{slug}-{timezone.localdate():%Y-%m-%d}")
+    return WRITERS[file_format](report, filename=file_name(report.title))

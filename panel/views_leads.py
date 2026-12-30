@@ -290,7 +290,7 @@ def import_template(request):
             ["Priya Nair", "+91 98111 22334", "priya.nair@example.com", "Bluepeak Interiors", "Trade fair", "Bengaluru", "Consultation", "Medium", "Interested in demo next week"],
         ],
     )
-    return to_xlsx(sample, "lead-import-template")
+    return to_xlsx(sample, filename="lead-import-template")
 
 
 @admin_required
