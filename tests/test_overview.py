@@ -82,3 +82,13 @@ class OverviewTests(AppTestCase):
             for name in ("administrators", "audit_log"):
                 self.assertEqual(reverse(f"panel:{name}") in page, shown)
             self.assertIn(reverse("password_change"), page)
+
+    def test_employees_get_only_their_own_settings(self):
+        self.client.force_login(self.ann)
+        home = self.client.get(reverse("workspace:dashboard")).content.decode()
+        self.assertIn(f'href="{reverse("workspace:settings")}"', home)
+        page = self.client.get(reverse("workspace:settings")).content.decode()
+        self.assertIn(reverse("password_change"), page)
+        self.assertEqual(page.count("data-theme-choice"), 4)
+        for text in ("/manage/", "System Configuration", "Pipeline Stages", "Audit log", "Administrators"):
+            self.assertNotIn(text, page)

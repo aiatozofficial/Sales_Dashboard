@@ -14,4 +14,5 @@ urlpatterns = [
     path("performance/", views.performance, name="performance"),
     path("downloads/", views.downloads, name="downloads"),
     path("downloads/<slug:key>/", views.download, name="download"),
+    path("settings/", views.settings, name="settings"),
 ]

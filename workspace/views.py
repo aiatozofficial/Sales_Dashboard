@@ -170,3 +170,9 @@ def download(request, key):
         return redirect("workspace:downloads")
     record(request.user, "report.downloaded", None, f"Downloaded “{title}” ({file_format})", request=request)
     return response
+
+
+@employee_required
+def settings(request):
+    """Only what employees decide for themselves: their password and the theme."""
+    return render(request, "workspace/settings.html")
