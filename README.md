@@ -150,6 +150,13 @@ and Lost leads. The former `/manage/performance/` address leads there with its f
   if that one is complete.
 - The filters `attention`, `became`, `since`, `until` and `credited` of the lead list serve these links.
 
+## Follow-up alarms
+
+At the time of a follow-up, its employee gets a sound and a card with the lead's name on whichever page of the dashboard
+is open (`static/js/alarms.js`, fed by `workspace.views.alarms`). The card stays until it is opened or dismissed, or the
+follow-up is done. It needs an open dashboard; after that, one missed within the last hour still rings, and older ones are
+under Overdue. Browsers play sound only once the person has clicked or typed on the site.
+
 ## Report of one employee
 
 **Employees > Report** downloads everything about one person: summary, results over time, the leads they hold that were received in the period, interactions and
