@@ -230,7 +230,7 @@ def _import_rows(filters, results):
     rows = LeadImportRow.objects.filter(
         filters.period.q("batch__uploaded_at"), result__in=results,
         batch__status=LeadImportBatch.Status.COMPLETED,
-    ).select_related("batch").order_by("-batch_id", "row_number")
+    ).filter(~Q(result=LeadImportRow.Result.IMPORTED) | Q(lead__removed_at__isnull=True)).select_related("batch").order_by("-batch_id", "row_number")
 
     def to_row(row):
         data = row.cleaned
@@ -244,7 +244,7 @@ def _import_rows(filters, results):
 _R = LeadImportRow.Result
 for _key, _category, _title, _description, _results in [
     ("leads-rejected", "Leads", "Duplicate and invalid leads", "Rows that imports did not turn into leads.", [_R.DUPLICATE, _R.INVALID]),
-    ("import-records", "Imports", "Imported records", "Rows that became leads.", [_R.IMPORTED]),
+    ("import-records", "Imports", "Imported records", "Rows that became leads, without those deleted from the dashboard.", [_R.IMPORTED]),
     ("import-duplicates", "Imports", "Duplicate records", "Rows skipped because the customer already exists.", [_R.DUPLICATE]),
     ("import-errors", "Imports", "Invalid records and errors", "Rows rejected by validation, with the reason.", [_R.INVALID]),
 ]:

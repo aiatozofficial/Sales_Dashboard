@@ -14,6 +14,7 @@
     <span class="ms-auto"></span><label class="visually-hidden" for="assign_employee">Assign to</label>{{ assign_form.employee }} <label class="visually-hidden" for="assign_note">Note</label>{{ assign_form.note }}
     <button class="btn btn-sm btn-primary" name="action" value="assign" data-confirm="Assign {n} leads to {employee}?">Assign</button>
     {% if not back %}<button class="btn btn-sm btn-outline-secondary" name="action" value="unassign" formnovalidate data-confirm="Return {n} leads to the unassigned pool? Their pending follow-ups will be cancelled.">Unassign</button>{% endif %}
+    {% if user.is_super_admin and not back %}<button class="btn btn-sm btn-outline-danger" formaction="{% url 'panel:lead_remove' %}?{{ assign_query }}" formnovalidate data-confirm="Delete {n} leads from the dashboard? Only imported leads are deleted. Their records stay in the database and can be restored.">Delete</button>{% endif %}
   </div>
   <table class="table stack">
     <thead><tr><th><span class="visually-hidden">Select</span></th>{% include "partials/sort_th.html" with key="name" label="Lead" sort=sort %}<th>Contact</th>{% include "partials/sort_th.html" with key="status" label="Status" sort=sort %}{% include "partials/sort_th.html" with key="owner" label="Owner" sort=sort %}{% include "partials/sort_th.html" with key="follow_up" label="Next follow-up" sort=sort %}{% include "partials/sort_th.html" with key="created" label="Received" sort=sort class="d-none d-xxl-table-cell" %}<th><span class="visually-hidden">Actions</span></th></tr></thead>

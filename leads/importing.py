@@ -147,7 +147,7 @@ def create_batch(upload, *, user, default_source=""):
 def _existing(field, values):
     values, found = list({value for value in values if value}), {}
     for start in range(0, len(values), CHUNK):
-        found.update(Lead.objects.filter(**{f"{field}__in": values[start:start + CHUNK]}).values_list(field, "pk"))
+        found.update(Lead.all_objects.filter(**{f"{field}__in": values[start:start + CHUNK]}).values_list(field, "pk"))
     return found
 
 

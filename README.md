@@ -125,6 +125,16 @@ Rules worth keeping when extending it:
 - Lead lookups for users start from `Lead.objects.visible_to(user)`.
 - Ownership changes only in `leads/services.py`; status changes only in `activities.services.log_activity`.
 - Performance figures come only from `reports/metrics.py`.
+- `objects` of leads, assignments, interactions and follow-ups leaves out leads deleted from the dashboard;
+  `Lead.all_objects` has every lead. A `Count("leads")` of another model must filter `leads__removed_at` itself.
+
+## Deleting imported leads
+
+A Super Admin can delete imported leads from the dashboard: ticked ones in Lead management, or a whole import under Lead
+import. They disappear from every page, figure and report for everybody. Nothing is erased: the lead gets the marks
+`removed_at` and `removed_by`, and its other fields, history and follow-ups stay as they were, also in the Excel copy.
+**Lead import > Deleted leads** lists them and restores them. Both actions are in the audit log. A deleted lead still
+counts as a duplicate, so importing the same customer again does not create a second record.
 
 ## Advanced Analytics
 

@@ -44,7 +44,7 @@ def employees(request):
     if status in ("active", "inactive"):
         people = people.filter(is_active=status == "active")
     people = people.annotate(
-        open_leads=Count("leads", filter=~Q(leads__status__in=CLOSED_STATUSES)),
+        open_leads=Count("leads", filter=Q(leads__removed_at__isnull=True) & ~Q(leads__status__in=CLOSED_STATUSES)),
     )
     people, sort = apply_sort(request, people, EMPLOYEE_SORTS, default="name")
     chips = active_filter_chips(request, [

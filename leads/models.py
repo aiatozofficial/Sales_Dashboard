@@ -39,6 +39,19 @@ class Priority(models.TextChoices):
     LOW = "LOW", "Low"
 
 
+def dashboard_manager(queryset_class, removed_at="removed_at"):
+    """A manager that leaves out leads the Super Admin removed from the dashboard, or the records that belong to them.
+
+    It is the default manager, so related lookups such as batch.leads follow it too. Joins don't: a Count("leads") of
+    another model has to filter leads__removed_at itself.
+    """
+    class DashboardManager(models.Manager.from_queryset(queryset_class)):
+        def get_queryset(self):
+            return super().get_queryset().filter(**{f"{removed_at}__isnull": True})
+
+    return DashboardManager()
+
+
 class LeadQuerySet(models.QuerySet):
     def visible_to(self, user):
         """The single rule for lead access. Every lead lookup in a view starts here."""
@@ -144,8 +157,14 @@ class Lead(models.Model):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
+    # Set when the Super Admin deletes the lead from the dashboard. The record itself, with its history, is kept as it was.
+    removed_at = models.DateTimeField(null=True, blank=True, editable=False)
+    removed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, editable=False, on_delete=models.PROTECT, related_name="+"
+    )
 
-    objects = LeadQuerySet.as_manager()
+    objects = dashboard_manager(LeadQuerySet)
+    all_objects = LeadQuerySet.as_manager()  # with removed leads: for duplicates and restoring
 
     class Meta:
         ordering = ["-created_at", "-pk"]
@@ -214,6 +233,8 @@ class LeadAssignment(models.Model):
     ended_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+
+    objects = dashboard_manager(models.QuerySet, "lead__removed_at")
 
     class Meta:
         ordering = ["-assigned_at", "-pk"]

@@ -45,17 +45,21 @@ class LeadForm(StyledFormMixin, forms.ModelForm):
     def clean_phone(self):
         value = self.cleaned_data["phone"].strip()
         self.instance.phone_key = phone_key(value)
-        match = Lead.objects.filter(phone_key=self.instance.phone_key).exclude(pk=self.instance.pk).first()
+        match = Lead.all_objects.filter(phone_key=self.instance.phone_key).exclude(pk=self.instance.pk).first()
         if match:
-            raise forms.ValidationError(f"This phone number already belongs to lead {match.code}.")
+            raise forms.ValidationError(f"This phone number already belongs to lead {match.code}{self._removed_note(match)}.")
         return value
 
     def clean_email(self):
         value = self.cleaned_data["email"].strip().lower()
-        match = Lead.objects.filter(email=value).exclude(pk=self.instance.pk).first() if value else None
+        match = Lead.all_objects.filter(email=value).exclude(pk=self.instance.pk).first() if value else None
         if match:
-            raise forms.ValidationError(f"This email already belongs to lead {match.code}.")
+            raise forms.ValidationError(f"This email already belongs to lead {match.code}{self._removed_note(match)}.")
         return value
+
+    @staticmethod
+    def _removed_note(lead):
+        return ", which was deleted from the dashboard. A Super Admin can restore it" if lead.removed_at else ""
 
 
 class LeadFilterForm(StyledFormMixin, forms.Form):
@@ -211,7 +215,7 @@ class DistributionForm(StyledFormMixin, forms.Form):
         super().__init__(*args, **kwargs)
         self.fields["source"].choices = [("", "Any"), *source_choices()]
         self.fields["employees"].queryset = User.objects.employees().active().select_related("profile").annotate(
-            open_leads=Count("leads", filter=~Q(leads__status__in=CLOSED_STATUSES)),
+            open_leads=Count("leads", filter=Q(leads__removed_at__isnull=True) & ~Q(leads__status__in=CLOSED_STATUSES)),
         ).order_by("full_name")
 
     def lead_ids(self):

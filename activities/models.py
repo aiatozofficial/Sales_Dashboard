@@ -6,7 +6,7 @@ from django.db.models import BigIntegerField, Q
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from leads.models import LeadStatus
+from leads.models import LeadStatus, dashboard_manager
 
 
 class ActivityType(models.TextChoices):
@@ -107,7 +107,7 @@ class FollowUp(models.Model):
     )
     closing_remarks = models.TextField(blank=True)
 
-    objects = FollowUpQuerySet.as_manager()
+    objects = dashboard_manager(FollowUpQuerySet, "lead__removed_at")
 
     class Meta:
         ordering = ["due_at"]
@@ -164,7 +164,7 @@ class LeadActivity(models.Model):
         FollowUp, null=True, blank=True, on_delete=models.PROTECT, related_name="completing_activity"
     )
 
-    objects = LeadActivityQuerySet.as_manager()
+    objects = dashboard_manager(LeadActivityQuerySet, "lead__removed_at")
 
     class Meta:
         ordering = ["-interaction_at", "-pk"]

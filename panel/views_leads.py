@@ -8,14 +8,16 @@ from django.template.defaultfilters import pluralize
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
-from accounts.permissions import admin_required
+from accounts.permissions import admin_required, super_admin_required
 from activities.actions import handle_lead_post, lead_context
 from audit.services import record
 from config.web import active_filter_chips, apply_sort, paginate, render_results
 from leads import importing
-from leads.forms import AssignForm, DistributionForm, LeadFilterForm, LeadForm, MappingForm, UploadForm
+from leads.forms import AssignForm, DistributionForm, LeadFilterForm, LeadForm, MappingForm, UploadForm, search_leads
 from leads.models import CLOSED_STATUSES, Lead, LeadImportBatch, LeadImportRow, Priority
-from leads.services import PlanChanged, assign_leads, distribute, eligible_employees, plan_distribution, plan_signature, unassign_leads
+from leads.services import (
+    PlanChanged, assign_leads, distribute, eligible_employees, plan_distribution, plan_signature, remove_leads, restore_leads, unassign_leads,
+)
 from reports import catalog
 from reports.exporters import FORMATS, TooManyRows, export, to_xlsx
 
@@ -124,6 +126,18 @@ def lead_detail(request, pk):
     })
 
 
+def _ticked(request):
+    return [int(value) for value in request.POST.getlist("leads") if value.isdecimal()]
+
+
+def _selected(request):
+    """The ticked leads, or every lead that matches the current filters."""
+    if request.POST.get("all_matching") == "1":
+        filters, items = _filtered(request)
+        return [] if filters.errors else list(items.order_by().values_list("pk", flat=True))
+    return _ticked(request)
+
+
 @admin_required
 @require_POST
 def lead_assign(request):
@@ -136,11 +150,7 @@ def lead_assign(request):
     else:
         target = f"{reverse('panel:distribution_manual' if back == 'distribution' else 'panel:leads')}?{query}"
 
-    if request.POST.get("all_matching") == "1":
-        filters, items = _filtered(request)
-        ids = [] if filters.errors else list(items.order_by().values_list("pk", flat=True))
-    else:
-        ids = [int(value) for value in request.POST.getlist("leads") if value.isdecimal()]
+    ids = _selected(request)
     form = AssignForm(request.POST)
     if not ids:
         messages.error(request, "Select at least one lead.")
@@ -158,6 +168,22 @@ def lead_assign(request):
         except ValidationError as error:
             messages.error(request, error.messages[0])
     return redirect(target)
+
+
+@super_admin_required
+@require_POST
+def lead_remove(request):
+    """Delete the selected imported leads from the dashboard. Their records stay in the database."""
+    ids = _selected(request)
+    if not ids:
+        messages.error(request, "Select at least one lead.")
+    else:
+        removed = remove_leads(ids, actor=request.user, request=request)
+        if removed:
+            messages.success(request, f"{removed} lead{pluralize(removed)} deleted from the dashboard. The records are kept in the database.")
+        if kept := len(ids) - removed:
+            messages.warning(request, f"{kept} lead{pluralize(kept)} not deleted, because only imported leads can be.")
+    return redirect(f"{reverse('panel:leads')}?{request.META.get('QUERY_STRING', '')}")
 
 
 def _distribution_context(request):
@@ -230,7 +256,8 @@ def distribution(request):
 def imports(request):
     batches = LeadImportBatch.objects.select_related("uploaded_by").annotate(
         skipped=F("duplicate_count") + F("invalid_count"),
-        waiting=Count("leads", filter=Q(leads__assigned_to__isnull=True) & ~Q(leads__status__in=CLOSED_STATUSES)),
+        waiting=Count("leads", filter=Q(leads__removed_at__isnull=True, leads__assigned_to__isnull=True) & ~Q(leads__status__in=CLOSED_STATUSES)),
+        kept=Count("leads", filter=Q(leads__removed_at__isnull=True)), removed=Count("leads", filter=Q(leads__removed_at__isnull=False)),
     ).order_by("-uploaded_at")
     return render_results(request, "panel/imports.html", {
         "page": paginate(request, batches), "waiting": Lead.objects.unassigned().open().count(),
@@ -289,7 +316,9 @@ def import_detail(request, pk):
         return redirect("panel:import_mapping", pk=pk)
     Result = LeadImportRow.Result
     good = Result.IMPORTED if batch.status == batch.Status.COMPLETED else Result.VALID
-    valid = batch.rows.filter(result=good).count()
+    # Leads deleted from the dashboard leave this list too. The Super Admin finds them under Deleted leads.
+    good_rows = batch.rows.filter(result=good, lead__removed_at__isnull=True)
+    valid = good_rows.count()
     tabs = [
         {"key": good.value, "label": good.label, "count": valid},
         {"key": "DUPLICATE", "label": "Duplicates", "count": batch.duplicate_count},
@@ -298,10 +327,11 @@ def import_detail(request, pk):
     show = request.GET.get("show")
     if show not in [tab["key"] for tab in tabs]:
         show = good.value
-    rows = batch.rows.filter(result=show)
+    rows = (good_rows if show == good.value else batch.rows.filter(result=show)).select_related("lead")
     return render_results(request, "panel/import_detail.html", {
         "batch": batch, "tabs": tabs, "show": show, "valid": valid, "page": paginate(request, rows, 50),
         "is_preview": batch.status == batch.Status.PREVIEW, "waiting": batch.leads.unassigned().open().count(),
+        "kept": batch.leads.count(), "removed": Lead.all_objects.filter(import_batch=batch, removed_at__isnull=False).count(),
     })
 
 
@@ -331,6 +361,39 @@ def import_cancel(request, pk):
     except importing.ImportProblem as error:
         messages.error(request, str(error))
     return redirect("panel:imports")
+
+
+@super_admin_required
+@require_POST
+def import_remove(request, pk):
+    """Delete all leads of one import from the dashboard. Their records stay in the database."""
+    batch = get_object_or_404(LeadImportBatch, pk=pk)
+    removed = remove_leads(list(batch.leads.order_by().values_list("pk", flat=True)), actor=request.user, batch=batch, request=request)
+    if removed:
+        messages.success(request, f"{removed} lead{pluralize(removed)} deleted from the dashboard. The records are kept in the database.")
+    else:
+        messages.error(request, "This import has no leads on the dashboard.")
+    return redirect("panel:import_detail", pk=pk)
+
+
+@super_admin_required
+def import_removed(request):
+    """The leads that were deleted from the dashboard, and the way back."""
+    query, number = request.GET.get("q", ""), request.GET.get("batch", "")
+    items = search_leads(Lead.all_objects.filter(removed_at__isnull=False), query)
+    batch = get_object_or_404(LeadImportBatch, pk=number) if number.isdecimal() else None
+    if batch:
+        items = items.filter(import_batch=batch)
+    if request.method == "POST":
+        ids = list(items.order_by().values_list("pk", flat=True)) if request.POST.get("all_matching") == "1" else _ticked(request)
+        restored = restore_leads(ids, actor=request.user, request=request)
+        if restored:
+            messages.success(request, f"{restored} lead{pluralize(restored)} restored to the dashboard.")
+        else:
+            messages.error(request, "Select at least one lead.")
+        return redirect(request.get_full_path())
+    items = items.select_related("assigned_to", "import_batch", "removed_by").order_by("-removed_at", "-pk")
+    return render_results(request, "panel/import_removed.html", {"page": paginate(request, items), "q": query, "batch": batch})
 
 
 @admin_required

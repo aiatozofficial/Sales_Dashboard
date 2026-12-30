@@ -40,7 +40,7 @@ class RoleTests(AppTestCase):
         self.client.force_login(self.admin)
         for url in every_url("workspace", workspace_urls):
             self.assertEqual(self.client.get(url).status_code, 403, url)
-        for name in ("administrators", "administrator_create", "audit_log"):
+        for name in ("administrators", "administrator_create", "audit_log", "import_removed"):
             self.assertEqual(self.client.get(reverse(f"panel:{name}")).status_code, 403)
 
     def test_admin_cannot_take_over_another_administrator(self):
@@ -55,7 +55,7 @@ class RoleTests(AppTestCase):
         assign_leads([lead.pk], self.ann, actor=self.admin)
         self.log(lead, self.ann, next_follow_up_at=timezone.now() + timedelta(days=1))
         skip = {"import_detail", "import_mapping", "import_errors", "employee_release", "lead_assign", "account_status",
-                "account_reset", "import_confirm", "import_cancel", "lead_export", "report_download", "follow_up_complete", "performance"}
+                "account_reset", "import_confirm", "import_cancel", "lead_export", "report_download", "follow_up_complete", "performance", "lead_remove", "import_remove"}
         self.client.force_login(self.owner)
         ids = {"employee": self.ann.pk, "administrator": self.admin.pk, "lead": lead.pk, "account": self.ann.pk, "productivity": self.ann.pk}
         for pattern in panel_urls:

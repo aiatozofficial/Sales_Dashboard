@@ -1,0 +1,30 @@
+{% extends "panel/base.html" %}
+{% block title %}Deleted leads{% endblock %}
+{% block crumb %}Deleted leads{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Deleted leads</h1><span class="muted small">{% if batch %}From import {{ batch.pk }}, {{ batch.original_filename }}. {% endif %}Not shown on the dashboard. The records and their history are kept in the database.</span></div></div>
+<form class="filters" hx-get="{{ request.path }}" hx-trigger="input delay:300ms from:find input[type=search], submit" hx-target="#results" hx-push-url="true" hx-indicator="#loading">
+  <div class="wide"><label class="form-label" for="removed-q">Search</label><input class="form-control" type="search" id="removed-q" name="q" value="{{ q }}" placeholder="Name, phone, email, company or lead ID"></div>
+  {% if batch %}<input type="hidden" name="batch" value="{{ batch.pk }}">{% endif %}
+</form>
+<div class="card" id="results">{% partialdef results inline %}
+{% if page.paginator.count %}<form method="post" action="{{ request.get_full_path }}" data-bulk>{% csrf_token %}
+  <div class="list-head small"><label><input class="form-check-input" type="checkbox" data-select-all> Select this page</label><span class="muted">{{ page.paginator.count }} lead{{ page.paginator.count|pluralize }}</span></div>
+  <div class="bulk" hidden><strong><span data-selected>0</span> selected</strong>
+    {% if page.paginator.num_pages > 1 %}<label data-all-matching data-total="{{ page.paginator.count }}" hidden class="small"><input type="checkbox" class="form-check-input" name="all_matching" value="1"> Select all {{ page.paginator.count }} matching leads</label>{% endif %}
+    <span class="ms-auto"></span><button class="btn btn-sm btn-primary" data-confirm="Restore {n} leads to the dashboard?">Restore</button></div>
+  <table class="table stack"><thead><tr><th><span class="visually-hidden">Select</span></th><th>Lead</th><th>Contact</th><th>Status</th><th>Owner</th><th>Import</th><th>Deleted</th></tr></thead><tbody>
+  {% for lead in page %}<tr>
+    <td class="tick"><input class="form-check-input" type="checkbox" name="leads" value="{{ lead.pk }}" aria-label="Select {{ lead.customer_name }}"></td>
+    <td class="title"><span class="fw-semibold">{{ lead.customer_name }}</span><div class="muted small">{{ lead.code }}{% if lead.company_name %} · {{ lead.company_name }}{% endif %}</div></td>
+    <td data-label="Contact"><div>{{ lead.phone }}{% if lead.email %}<div class="muted small">{{ lead.email }}</div>{% endif %}</div></td>
+    <td data-label="Status">{% include "partials/status.html" %}</td>
+    <td data-label="Owner">{{ lead.assigned_to|default:"Unassigned" }}</td>
+    <td data-label="Import"><a href="{% url 'panel:import_detail' lead.import_batch_id %}">{{ lead.import_batch.original_filename }}</a></td>
+    <td data-label="Deleted"><div>{{ lead.removed_at|date:"d M Y, g:i A" }}<div class="muted small">{{ lead.removed_by }}</div></div></td>
+  </tr>{% endfor %}</tbody></table>
+</form>{% include "partials/pager.html" %}
+{% elif q %}{% include "partials/no_match.html" with text="No deleted leads match this search." %}
+{% else %}<div class="empty"><i class="bi bi-check2-circle" aria-hidden="true"></i>No leads have been deleted from the dashboard.</div>{% endif %}
+{% endpartialdef %}</div>
+{% endblock %}

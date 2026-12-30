@@ -35,7 +35,7 @@ class Command(BaseCommand):
     def handle(self, *args, password, leads, **options):
         if not settings.DEBUG:
             raise CommandError("Demo data can only be created when DEBUG is on.")
-        if Lead.objects.exists() or User.objects.filter(email__endswith="@demo.example").exists():
+        if Lead.all_objects.exists() or User.objects.filter(email__endswith="@demo.example").exists():
             raise CommandError("The database already has leads or demo accounts.")
         rng = random.Random(7)
         now = timezone.now()

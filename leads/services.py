@@ -92,6 +92,33 @@ def unassign_leads(lead_ids, *, actor, request=None):
     return moved
 
 
+@transaction.atomic
+def remove_leads(lead_ids, *, actor, batch=None, request=None):
+    """Take imported leads off the dashboard. Only the mark is set: the records and their history stay as they are."""
+    now = timezone.now()
+    removed = sum(
+        Lead.objects.filter(pk__in=chunk, import_batch__isnull=False).update(removed_at=now, removed_by=actor)
+        for chunk in _chunks(lead_ids)
+    )
+    if removed:
+        origin = f" of import {batch}" if batch else ""
+        record(actor, "leads.removed", batch, f"Deleted {removed} imported lead(s){origin} from the dashboard. The records are kept.",
+               metadata={"count": removed}, request=request)
+    return removed
+
+
+@transaction.atomic
+def restore_leads(lead_ids, *, actor, request=None):
+    """Put removed leads back on the dashboard, with the owner, status and follow-ups they had."""
+    restored = sum(
+        Lead.all_objects.filter(pk__in=chunk, removed_at__isnull=False).update(removed_at=None, removed_by=None)
+        for chunk in _chunks(lead_ids)
+    )
+    if restored:
+        record(actor, "leads.restored", None, f"Restored {restored} lead(s) to the dashboard", metadata={"count": restored}, request=request)
+    return restored
+
+
 @dataclass
 class Share:
     employee: User
