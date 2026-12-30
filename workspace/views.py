@@ -1,8 +1,11 @@
 """The employee's own workspace. Every query starts from request.user."""
+from datetime import timedelta
+
 from django.contrib import messages
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.permissions import employee_required
@@ -117,6 +120,21 @@ def follow_up_complete(request):
     follow_up = get_object_or_404(_my_follow_ups(request).pending().select_related("lead"), pk=request.POST.get("follow_up"))
     target = complete_follow_up_post(request, follow_up, reverse("workspace:follow_ups"))
     return redirect(target)
+
+
+@employee_required
+def alarms(request):
+    """Asked every 30 seconds by open employee pages (static/js/alarms.js): which follow-ups are due about now?
+
+    Those of the last hour are included for somebody who was away. Older ones are only in the Overdue list.
+    """
+    now = timezone.now()
+    due = _my_follow_ups(request).pending().filter(due_at__gt=now - timedelta(hours=1), due_at__lte=now + timedelta(minutes=2))
+    return JsonResponse({"follow_ups": [
+        {"id": item.pk, "name": item.lead.customer_name, "seconds": (item.due_at - now).total_seconds(),
+         "time": f"{timezone.localtime(item.due_at):%I:%M %p}".lstrip("0"), "url": reverse("workspace:lead_detail", args=[item.lead_id])}
+        for item in due.select_related("lead").order_by("due_at")[:20]
+    ]})
 
 
 @employee_required
