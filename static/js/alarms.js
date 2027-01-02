@@ -38,20 +38,31 @@
   const wake = () => { if (audio && audio.state !== "running") audio.resume().catch(() => {}); };
   ["pointerdown", "keydown"].forEach((name) => document.addEventListener(name, wake, true));
 
-  function chime() {
-    for (let round = 0; round < 3; round += 1) {
-      [880, 1108.73, 1318.51].forEach((pitch, note) => {
-        const start = audio.currentTime + 0.05 + round * 1.1 + note * 0.18;
-        const tone = audio.createOscillator(), volume = audio.createGain();
-        tone.frequency.value = pitch;
-        volume.gain.setValueAtTime(0.0001, start);
-        volume.gain.exponentialRampToValueAtTime(0.4, start + 0.02);
-        volume.gain.exponentialRampToValueAtTime(0.0001, start + 0.6);
-        tone.connect(volume).connect(audio.destination);
-        tone.start(start);
-        tone.stop(start + 0.65);
-      });
+  // An alarm clock: four beeps and a pause, again and again until somebody reacts
+  let ringing = null, testing = false;
+  function stopAlarm() {
+    ringing?.stop();
+    ringing = null;
+  }
+  function soundAlarm(rounds = 15) {
+    stopAlarm();
+    const start = audio.currentTime + 0.05, end = start + rounds * 1.1;
+    const tone = audio.createOscillator(), volume = audio.createGain();
+    tone.type = "square";
+    tone.frequency.value = 1050;
+    volume.gain.value = 0;
+    for (let round = 0; round < rounds; round += 1) {
+      for (let beep = 0; beep < 4; beep += 1) {
+        const on = start + round * 1.1 + beep * 0.17;
+        volume.gain.setTargetAtTime(0.5, on, 0.003); // not at once, or it clicks
+        volume.gain.setTargetAtTime(0, on + 0.1, 0.005);
+      }
     }
+    tone.connect(volume).connect(audio.destination);
+    tone.start(start);
+    tone.stop(end);
+    tone.onended = () => { if (ringing === tone) ringing = null; };
+    ringing = tone;
   }
 
   // Do something for each follow-up once, in whichever tab comes first
@@ -74,13 +85,12 @@
 
   function notify(items) {
     if (!document.hidden && document.hasFocus()) return; // they are looking at the card
-    const chimed = audio?.state === "running";
-    if (!chimed) add("alarmsRung", items.map((item) => item.id)); // the notification makes the sound instead
+    if (audio?.state !== "running") add("alarmsRung", items.map((item) => item.id)); // then only the notification makes a sound
     items.forEach((item) => {
       try {
         const note = new Notification(item.name, {
           body: `Follow-up due at ${item.time}`, icon: box.dataset.icon, tag: `follow-up-${item.id}`,
-          requireInteraction: true, silent: chimed,
+          requireInteraction: true, silent: false,
         });
         note.onclick = () => {
           window.focus();
@@ -89,6 +99,7 @@
           add("alarmsHandled", [item.id]);
           location.assign(item.url);
         };
+        note.onclose = stopAlarm;
         open.set(item.id, note);
       } catch { /* phones have no notifications of this kind */ }
     });
@@ -104,9 +115,16 @@
       granted: "On", default: "Off", unsupported: "Not available in this browser",
       denied: "Blocked. Allow notifications for this site in the browser, next to the address, then reload the page",
     }[state];
-    setting.querySelector("button").hidden = state !== "default";
+    setting.querySelector("[data-notifications-on]").hidden = state !== "default";
+  }
+  // Settings: hear and see an alert now, to check the volume and the notifications of the computer
+  async function test() {
+    if (!audio && window.AudioContext) audio = new AudioContext();
+    if (audio) { await audio.resume(); testing = true; soundAlarm(3); }
+    if (permission() === "granted") new Notification("Test alert", { body: "This is how a follow-up appears", icon: box.dataset.icon, tag: "test", silent: false });
   }
   document.addEventListener("click", async (event) => {
+    if (event.target.closest("[data-alert-test]")) { test().catch(() => {}); return; }
     if (event.target.closest("[data-notifications-on]")) await Notification.requestPermission();
     else if (event.target.closest("[data-offer-close]")) add("alarmsOfferClosed", [1]);
     else return;
@@ -125,8 +143,9 @@
       const handled = read("alarmsHandled");
       const due = list.filter((item) => item.at <= Date.now() && !handled.includes(item.id));
       show(due);
+      if (ringing && !testing && !due.length) stopAlarm(); // also when it was handled in another tab
       open.forEach((note, id) => { if (!due.some((item) => item.id === id)) { note.close(); open.delete(id); } });
-      if (audio?.state === "running") await once("alarmsRung", due, chime);
+      if (audio?.state === "running") await once("alarmsRung", due, () => { testing = false; soundAlarm(); });
       if (permission() === "granted") await once("alarmsNotified", due, notify);
     } finally { busy = false; }
   }
@@ -135,6 +154,7 @@
     const node = event.target.closest("[data-alarm]");
     if (!node || !event.target.closest("a, button")) return;
     add("alarmsHandled", [Number(node.dataset.alarm)]);
+    stopAlarm();
     if (event.target.closest("button")) node.remove();
   });
 

@@ -152,12 +152,12 @@ and Lost leads. The former `/manage/performance/` address leads there with its f
 
 ## Follow-up alarms
 
-At the time of a follow-up, its employee gets a sound and a card with the lead's name on whichever page of the dashboard
+At the time of a follow-up, its employee gets an alarm sound (about 15 seconds, or until they react) and a card with the lead's name on whichever page of the dashboard
 is open (`static/js/alarms.js`, fed by `workspace.views.alarms`). The card stays until it is opened or dismissed, or the
 follow-up is done. It needs an open dashboard; after that, one missed within the last hour still rings, and older ones are
 under Overdue. In another tab or program they get a notification of the computer, once they allowed it with **Turn on** (offered
 on their pages and under Settings). Browsers offer that on `https://` and `localhost` only, and it needs the dashboard open in
-some tab. Browsers play sound only once the person has clicked or typed on the site.
+some tab. **Test alert** under Settings plays one at once. Browsers play sound only once the person has clicked or typed on the site.
 
 ## Report of one employee
 
