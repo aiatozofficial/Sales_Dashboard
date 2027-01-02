@@ -5,5 +5,9 @@
 <section class="card form-card"><div class="list-group list-group-flush">
   {% include "partials/settings_password.html" %}
   {% include "partials/settings_theme.html" %}
+  <div class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2" data-notifications>
+    <div><span class="fw-semibold">Follow-up alerts in other tabs</span><div class="muted small" data-state role="status"></div></div>
+    <button type="button" class="btn btn-outline-secondary btn-sm" data-notifications-on hidden>Turn on</button>
+  </div>
 </div></section>
 {% endblock %}
