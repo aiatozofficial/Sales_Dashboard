@@ -192,5 +192,5 @@ def download(request, key):
 
 @employee_required
 def settings(request):
-    """Only what employees decide for themselves: their password and the theme."""
+    """Only what employees decide for themselves: their password, the theme and alerts."""
     return render(request, "workspace/settings.html")

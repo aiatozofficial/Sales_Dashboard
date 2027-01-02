@@ -1,5 +1,6 @@
 // Employee pages: at the time of a follow-up, a sound and a card with the lead's name. The card stays, on every page and
 // in every tab, until it is opened or dismissed or the follow-up is done. The sound plays once, in one tab.
+// Somebody working in another tab or program gets a notification of the computer as well, if they allowed it.
 (() => {
   const box = document.getElementById("alarms");
   if (!box) return;
@@ -53,17 +54,65 @@
     }
   }
 
-  async function ring(due) {
-    const waiting = () => { const rung = read("alarmsRung"); return due.map((item) => item.id).filter((id) => !rung.includes(id)); };
-    if (!waiting().length || audio?.state !== "running") return;
+  // Do something for each follow-up once, in whichever tab comes first
+  async function once(key, due, action) {
+    const waiting = () => { const done = read(key); return due.filter((item) => !done.includes(item.id)); };
+    if (!waiting().length) return;
     const claim = () => {
-      const ids = waiting();
-      if (!ids.length) return; // another tab was first
-      add("alarmsRung", ids);
-      chime();
+      const items = waiting();
+      if (!items.length) return;
+      add(key, items.map((item) => item.id));
+      action(items);
     };
     if (navigator.locks) await navigator.locks.request("alarms", claim); else claim();
   }
+
+  // --- Notifications of the computer. Browsers offer them on https:// and localhost only.
+  const permission = () => (window.isSecureContext && window.Notification ? Notification.permission : "unsupported");
+  const open = new Map();
+  const unsaved = () => [...document.querySelectorAll("main textarea")].some((field) => field.value !== field.defaultValue);
+
+  function notify(items) {
+    if (!document.hidden && document.hasFocus()) return; // they are looking at the card
+    const chimed = audio?.state === "running";
+    if (!chimed) add("alarmsRung", items.map((item) => item.id)); // the notification makes the sound instead
+    items.forEach((item) => {
+      try {
+        const note = new Notification(item.name, {
+          body: `Follow-up due at ${item.time}`, icon: box.dataset.icon, tag: `follow-up-${item.id}`,
+          requireInteraction: true, silent: chimed,
+        });
+        note.onclick = () => {
+          window.focus();
+          note.close();
+          if (unsaved()) return; // the card is still there to open the lead later
+          add("alarmsHandled", [item.id]);
+          location.assign(item.url);
+        };
+        open.set(item.id, note);
+      } catch { /* phones have no notifications of this kind */ }
+    });
+  }
+  window.addEventListener("pagehide", () => open.forEach((note) => note.close()));
+
+  const offer = document.getElementById("alarm-offer"), setting = document.querySelector("[data-notifications]");
+  function showPermission() {
+    const state = permission();
+    offer.hidden = state !== "default" || read("alarmsOfferClosed").length > 0 || Boolean(setting);
+    if (!setting) return;
+    setting.querySelector("[data-state]").textContent = {
+      granted: "On", default: "Off", unsupported: "Not available in this browser",
+      denied: "Blocked. Allow notifications for this site in the browser, next to the address, then reload the page",
+    }[state];
+    setting.querySelector("button").hidden = state !== "default";
+  }
+  document.addEventListener("click", async (event) => {
+    if (event.target.closest("[data-notifications-on]")) await Notification.requestPermission();
+    else if (event.target.closest("[data-offer-close]")) add("alarmsOfferClosed", [1]);
+    else return;
+    showPermission();
+  });
+  showPermission();
 
   async function tick() {
     if (busy || signedOut) return;
@@ -76,13 +125,15 @@
       const handled = read("alarmsHandled");
       const due = list.filter((item) => item.at <= Date.now() && !handled.includes(item.id));
       show(due);
-      await ring(due);
+      open.forEach((note, id) => { if (!due.some((item) => item.id === id)) { note.close(); open.delete(id); } });
+      if (audio?.state === "running") await once("alarmsRung", due, chime);
+      if (permission() === "granted") await once("alarmsNotified", due, notify);
     } finally { busy = false; }
   }
 
   box.addEventListener("click", (event) => {
-    if (!event.target.closest("a, button")) return;
     const node = event.target.closest("[data-alarm]");
+    if (!node || !event.target.closest("a, button")) return;
     add("alarmsHandled", [Number(node.dataset.alarm)]);
     if (event.target.closest("button")) node.remove();
   });
