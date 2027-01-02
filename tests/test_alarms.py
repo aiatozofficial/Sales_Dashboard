@@ -60,5 +60,6 @@ class AlarmTests(AppTestCase):
     def test_only_employee_pages_have_it(self):
         self.assertContains(self.client.get(reverse("workspace:dashboard")), "js/alarms.js")
         self.assertContains(self.client.get(reverse("workspace:settings")), "data-notifications-on hidden")
+        self.assertContains(self.client.get(reverse("workspace:settings")), "data-alert-test")
         self.client.force_login(self.admin)
         self.assertNotContains(self.client.get(reverse("panel:dashboard")), "js/alarms.js")
